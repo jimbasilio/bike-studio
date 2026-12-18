@@ -1,0 +1,8 @@
+<resources>
+    <style name="BikeStudioTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg_obsidian</item>
+        <item name="android:statusBarColor">@color/bg_obsidian</item>
+        <item name="android:navigationBarColor">@color/bg_obsidian</item>
+    </style>
+    <color name="bg_obsidian">#FF100C15</color>
+</resources>

@@ -1,0 +1,399 @@
+package io.github.jimbasilio.bikestudio
+
+import android.content.Context
+import android.content.pm.PackageManager
+import org.json.JSONArray
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URI
+import java.net.URL
+
+data class TrackedApp(
+    val packageName: String,
+    val displayName: String,
+    val repo: String,
+    val assetRegex: Regex,
+    val isSelf: Boolean = false,
+)
+
+data class ReleaseInfo(
+    val tagName: String,
+    val title: String,
+    val publishedDate: String,
+    val body: String,
+    val prerelease: Boolean,
+    val apkName: String?,
+    val apkDownloadUrl: String?,
+    val apkSizeBytes: Long,
+)
+
+data class AppUpdateStatus(
+    val app: TrackedApp,
+    val installedVersion: String,
+    val installedVersionCode: Long,
+    val latestRelease: ReleaseInfo?,
+    val newerReleases: List<ReleaseInfo>,
+    val error: String? = null,
+) {
+    val hasUpdate: Boolean
+        get() = latestRelease != null &&
+            newerReleases.isNotEmpty() &&
+            latestRelease.apkDownloadUrl != null
+}
+
+object AppUpdateEngine {
+    const val AUTO_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L
+    private const val USER_AGENT = "BikeStudio-Updater"
+
+    val defaultTrackedApps: List<TrackedApp> = listOf(
+        TrackedApp(
+            packageName = AppCatalog.PKG_OPENRIDE,
+            displayName = "OpenRide",
+            repo = "digitalducktape/openride",
+            assetRegex = Regex("^openride-real-.*\\.apk$", RegexOption.IGNORE_CASE),
+        ),
+        TrackedApp(
+            packageName = AppCatalog.PKG_GRUPETTO,
+            displayName = "Grupetto",
+            repo = "doudar/grupetto",
+            assetRegex = Regex("^grupetto-.*\\.apk$", RegexOption.IGNORE_CASE),
+        ),
+        TrackedApp(
+            packageName = "io.github.jimbasilio.bikestudio",
+            displayName = "Bike Studio",
+            repo = "jimbasilio/bike-studio",
+            assetRegex = Regex("^(bike-studio|bikestudio|app-release).*\\.apk$", RegexOption.IGNORE_CASE),
+            isSelf = true,
+        ),
+    )
+
+    fun isAllowedDownloadUrl(rawUrl: String?): Boolean {
+        if (rawUrl.isNullOrBlank()) return false
+        return try {
+            val uri = URI(rawUrl)
+            val scheme = uri.scheme?.lowercase() ?: return false
+            val host = uri.host?.lowercase() ?: return false
+            scheme == "https" && (
+                host == "github.com" ||
+                    host.endsWith(".github.com") ||
+                    host == "githubusercontent.com" ||
+                    host.endsWith(".githubusercontent.com")
+                )
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /**
+     * Parses a semantic-ish version string (e.g. "v0.0.70", "1.4.0-real", "2.0.0")
+     * into numeric segments. Returns null if no leading numeric version exists.
+     */
+    fun parseVersionParts(raw: String?): List<Int>? {
+        if (raw.isNullOrBlank()) return null
+        val cleaned = raw.trim().removePrefix("v").removePrefix("V")
+        val match = Regex("^(\\d+(?:\\.\\d+)*)").find(cleaned) ?: return null
+        return match.groupValues[1].split(".").mapNotNull { it.toIntOrNull() }
+    }
+
+    /**
+     * Returns > 0 if [candidate] is newer than [installed], 0 if equal/uncomparable, < 0 if older.
+     */
+    fun compareVersions(candidate: String?, installed: String?): Int {
+        val a = parseVersionParts(candidate) ?: return 0
+        val b = parseVersionParts(installed) ?: return 0
+        val maxLen = maxOf(a.size, b.size)
+        for (i in 0 until maxLen) {
+            val av = a.getOrElse(i) { 0 }
+            val bv = b.getOrElse(i) { 0 }
+            if (av != bv) return av.compareTo(bv)
+        }
+        return 0
+    }
+
+    fun parseReleasesJson(
+        json: String,
+        assetRegex: Regex,
+        includePrereleases: Boolean = false,
+    ): List<ReleaseInfo> {
+        val array = JSONArray(json)
+        val out = mutableListOf<ReleaseInfo>()
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            if (obj.optBoolean("draft", false)) continue
+            val isPre = obj.optBoolean("prerelease", false)
+            if (isPre && !includePrereleases) continue
+
+            val tag = obj.optString("tag_name", "").trim()
+            if (tag.isEmpty()) continue
+            val name = obj.optString("name", "").trim().ifEmpty { tag }
+            val publishedRaw = obj.optString("published_at", "").trim()
+            val publishedDate = if (publishedRaw.length >= 10) publishedRaw.substring(0, 10) else ""
+            val body = obj.optString("body", "").trim()
+
+            var matchedName: String? = null
+            var matchedUrl: String? = null
+            var matchedSize = 0L
+            val assets = obj.optJSONArray("assets")
+            if (assets != null) {
+                for (a in 0 until assets.length()) {
+                    val asset = assets.optJSONObject(a) ?: continue
+                    val fileName = asset.optString("name", "").trim()
+                    val url = asset.optString("browser_download_url", "").trim()
+                    if (assetRegex.matches(fileName) && isAllowedDownloadUrl(url)) {
+                        matchedName = fileName
+                        matchedUrl = url
+                        matchedSize = asset.optLong("size", 0L)
+                        break
+                    }
+                }
+            }
+
+            out.add(
+                ReleaseInfo(
+                    tagName = tag,
+                    title = name,
+                    publishedDate = publishedDate,
+                    body = body,
+                    prerelease = isPre,
+                    apkName = matchedName,
+                    apkDownloadUrl = matchedUrl,
+                    apkSizeBytes = matchedSize,
+                ),
+            )
+        }
+        return out
+    }
+
+    fun evaluateApp(
+        app: TrackedApp,
+        installedVersion: String,
+        installedVersionCode: Long,
+        releases: List<ReleaseInfo>,
+    ): AppUpdateStatus {
+        val installable = releases.filter { it.apkDownloadUrl != null && parseVersionParts(it.tagName) != null }
+        val sorted = installable.sortedWith { a, b -> compareVersions(b.tagName, a.tagName) }
+        val latest = sorted.firstOrNull()
+        val newer = sorted.filter { compareVersions(it.tagName, installedVersion) > 0 }
+        return AppUpdateStatus(
+            app = app,
+            installedVersion = installedVersion,
+            installedVersionCode = installedVersionCode,
+            latestRelease = latest,
+            newerReleases = newer,
+        )
+    }
+
+    /** Always puts self-update (Bike Studio) last so batch upgrades finish cleanly. */
+    fun orderForBatchUpgrade(statuses: List<AppUpdateStatus>): List<AppUpdateStatus> =
+        statuses.filter { it.hasUpdate }.sortedBy { if (it.app.isSelf) 1 else 0 }
+
+    /**
+     * Converts GitHub release markdown into clean, scannable plain text for a 22" bike display.
+     */
+    fun formatChangelog(rawBody: String): String {
+        if (rawBody.isBlank()) return "No release notes provided."
+        val linkRegex = Regex("\\[([^\\]]+)]\\([^)]+\\)")
+        val headingRegex = Regex("^#{1,6}\\s+")
+        val bulletRegex = Regex("^\\s*[-*+]\\s+")
+
+        val lines = rawBody.replace("\r\n", "\n").split("\n")
+        val cleaned = mutableListOf<String>()
+        var lastWasBlank = true
+
+        for (rawLine in lines) {
+            var line = rawLine.trimEnd()
+            if (line.isBlank()) {
+                if (!lastWasBlank) {
+                    cleaned.add("")
+                    lastWasBlank = true
+                }
+                continue
+            }
+            line = linkRegex.replace(line, "$1")
+            line = line.replace("**", "").replace("__", "").replace("`", "")
+            line = when {
+                headingRegex.containsMatchIn(line) -> headingRegex.replace(line, "").trim()
+                bulletRegex.containsMatchIn(line) -> "• " + bulletRegex.replace(line, "").trim()
+                else -> line.trim()
+            }
+            if (line.isNotEmpty()) {
+                cleaned.add(line)
+                lastWasBlank = false
+            }
+        }
+        while (cleaned.isNotEmpty() && cleaned.last().isEmpty()) {
+            cleaned.removeAt(cleaned.lastIndex)
+        }
+        return if (cleaned.isEmpty()) "No release notes provided." else cleaned.joinToString("\n")
+    }
+
+    fun formatCombinedChangelog(releases: List<ReleaseInfo>): String {
+        if (releases.isEmpty()) return "No release notes available."
+        return releases.joinToString("\n\n") { rel ->
+            val header = buildString {
+                append(rel.tagName)
+                if (rel.publishedDate.isNotEmpty()) append("  ·  ").append(rel.publishedDate)
+                if (rel.prerelease) append("  (Pre-release)")
+            }
+            "$header\n${formatChangelog(rel.body)}"
+        }
+    }
+
+    fun formatVersionLabel(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return "unknown"
+        return if (trimmed.startsWith("v", ignoreCase = true)) trimmed else "v$trimmed"
+    }
+
+    /**
+     * Checks installed tracked apps against GitHub Releases (blocking — call off UI thread).
+     */
+    fun checkInstalledApps(
+        context: Context,
+        prefs: StudioPreferences,
+        tracked: List<TrackedApp> = defaultTrackedApps,
+    ): List<AppUpdateStatus> {
+        val pm = context.packageManager
+        val includePre = prefs.includePrereleases
+        val results = mutableListOf<AppUpdateStatus>()
+
+        for (app in tracked) {
+            val pkgInfo = try {
+                pm.getPackageInfo(app.packageName, 0)
+            } catch (_: PackageManager.NameNotFoundException) {
+                continue
+            } catch (_: Exception) {
+                continue
+            }
+
+            val installedVersion = pkgInfo.versionName?.trim().orEmpty().ifEmpty { "0.0.0" }
+            val installedCode = pkgInfo.longVersionCode
+
+            val fetch = fetchReleasesJson(app.repo, prefs)
+            if (fetch.error != null) {
+                // Fall back to cached data if available so offline checks stay helpful.
+                val cached = prefs.cachedReleasesJson(app.repo)
+                if (cached != null) {
+                    val releases = try {
+                        parseReleasesJson(cached, app.assetRegex, includePre)
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                    results.add(evaluateApp(app, installedVersion, installedCode, releases).copy(error = fetch.error))
+                } else {
+                    results.add(
+                        AppUpdateStatus(
+                            app = app,
+                            installedVersion = installedVersion,
+                            installedVersionCode = installedCode,
+                            latestRelease = null,
+                            newerReleases = emptyList(),
+                            error = fetch.error,
+                        ),
+                    )
+                }
+            } else {
+                val releases = try {
+                    parseReleasesJson(fetch.json ?: "[]", app.assetRegex, includePre)
+                } catch (ex: Exception) {
+                    results.add(
+                        AppUpdateStatus(
+                            app = app,
+                            installedVersion = installedVersion,
+                            installedVersionCode = installedCode,
+                            latestRelease = null,
+                            newerReleases = emptyList(),
+                            error = "Could not read release list",
+                        ),
+                    )
+                    continue
+                }
+                results.add(evaluateApp(app, installedVersion, installedCode, releases))
+            }
+        }
+
+        prefs.lastUpdateCheckMs = System.currentTimeMillis()
+        return results.sortedWith(
+            compareByDescending<AppUpdateStatus> { it.hasUpdate }
+                .thenBy { if (it.app.isSelf) 1 else 0 }
+                .thenBy { it.app.displayName.lowercase() },
+        )
+    }
+
+    /**
+     * Builds an instant status snapshot from cached GitHub responses (zero network I/O).
+     */
+    fun loadCachedStatuses(
+        context: Context,
+        prefs: StudioPreferences,
+        tracked: List<TrackedApp> = defaultTrackedApps,
+    ): List<AppUpdateStatus> {
+        val pm = context.packageManager
+        val includePre = prefs.includePrereleases
+        val results = mutableListOf<AppUpdateStatus>()
+        for (app in tracked) {
+            val pkgInfo = try {
+                pm.getPackageInfo(app.packageName, 0)
+            } catch (_: Exception) {
+                continue
+            }
+            val installedVersion = pkgInfo.versionName?.trim().orEmpty().ifEmpty { "0.0.0" }
+            val installedCode = pkgInfo.longVersionCode
+            val cached = prefs.cachedReleasesJson(app.repo)
+            val releases = if (cached != null) {
+                try {
+                    parseReleasesJson(cached, app.assetRegex, includePre)
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            } else {
+                emptyList()
+            }
+            results.add(evaluateApp(app, installedVersion, installedCode, releases))
+        }
+        return results.sortedWith(
+            compareByDescending<AppUpdateStatus> { it.hasUpdate }
+                .thenBy { if (it.app.isSelf) 1 else 0 }
+                .thenBy { it.app.displayName.lowercase() },
+        )
+    }
+
+    private data class FetchResult(val json: String? = null, val error: String? = null)
+
+    private fun fetchReleasesJson(repo: String, prefs: StudioPreferences): FetchResult {
+        val apiUrl = "https://api.github.com/repos/$repo/releases?per_page=15"
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(apiUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 10_000
+                readTimeout = 15_000
+                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("User-Agent", USER_AGENT)
+                prefs.cachedEtag(repo)?.let { setRequestProperty("If-None-Match", it) }
+            }
+            when (val code = conn.responseCode) {
+                HttpURLConnection.HTTP_OK -> {
+                    val body = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
+                    val etag = conn.getHeaderField("ETag")
+                    prefs.saveReleasesCache(repo, etag, body)
+                    FetchResult(json = body)
+                }
+                HttpURLConnection.HTTP_NOT_MODIFIED -> {
+                    FetchResult(json = prefs.cachedReleasesJson(repo) ?: "[]")
+                }
+                HttpURLConnection.HTTP_NOT_FOUND -> {
+                    // Repo not published yet (e.g. local dev fork before first release)
+                    FetchResult(json = "[]")
+                }
+                403 -> FetchResult(error = "GitHub rate limit reached — try again later")
+                else -> FetchResult(error = "GitHub returned HTTP $code")
+            }
+        } catch (_: Exception) {
+            FetchResult(error = "Offline or unable to reach GitHub")
+        } finally {
+            conn?.disconnect()
+        }
+    }
+}

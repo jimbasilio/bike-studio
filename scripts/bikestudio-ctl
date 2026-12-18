@@ -1,0 +1,239 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Companion ADB helper for Bike Studio (non-root Peloton Bike / Bike+).
+# Safe, idempotent, supports --dry-run and --json (for humans, OpenPelo, or AI agents).
+
+PKG_STUDIO="io.github.jimbasilio.bikestudio"
+PKG_PELOTON="com.peloton.activity"
+PKG_PLUGIN="com.onepeloton.systempluginui"
+PKG_NETFLIX="com.netflix.mediaclient"
+
+SERIAL=""
+DRY_RUN=0
+JSON_OUT=0
+
+usage() {
+  cat <<EOF
+Usage: bikestudio-ctl [-s <adb-serial>] [--dry-run] [--json] <command> [args]
+
+Commands:
+  doctor                  Inspect bike ADB connection, default HOME, guard state, and apps
+  install <apk>           Install or upgrade Bike Studio safely (adb install -r)
+  protect                 Disable Peloton activation prompt (and Netflix mini-window if installed)
+  netflix-pip [off|on|status]
+                          Toggle Netflix Picture-in-Picture so it doesn't float over Bike Studio
+  restore                 Re-enable Peloton packages, restore Netflix PiP, and open Home picker
+EOF
+}
+
+adb_cmd() {
+  if [[ -n "$SERIAL" ]]; then
+    adb -s "$SERIAL" "$@"
+  else
+    adb "$@"
+  fi
+}
+
+pkg_installed() {
+  adb_cmd shell pm path "$1" >/dev/null 2>&1
+}
+
+pkg_disabled() {
+  adb_cmd shell pm list packages -d 2>/dev/null | tr -d '\r' | grep -qx "package:$1"
+}
+
+current_home() {
+  adb_cmd shell cmd shortcut get-default-launcher 2>/dev/null | tr -d '\r' | grep -oE '[a-zA-Z0-9_.]+/[a-zA-Z0-9_.]+' | head -n1 || true
+}
+
+netflix_pip_disabled() {
+  adb_cmd shell cmd appops get "$PKG_NETFLIX" PICTURE_IN_PICTURE 2>/dev/null | tr -d '\r' | grep -q "ignore"
+}
+
+data_free_mb() {
+  adb_cmd shell df -k /data 2>/dev/null | tr -d '\r' | awk 'NR==2 {printf "%d", $4/1024}' || echo 0
+}
+
+run_doctor() {
+  local model api home peloton_inst peloton_dis plugin_dis studio_inst openride_inst grupetto_inst netflix_inst netflix_pip_dis free_mb state
+  model="$(adb_cmd shell getprop ro.product.model | tr -d '\r')"
+  api="$(adb_cmd shell getprop ro.build.version.sdk | tr -d '\r')"
+  home="$(current_home)"
+  peloton_inst=$(pkg_installed "$PKG_PELOTON" && echo true || echo false)
+  peloton_dis=$(pkg_disabled "$PKG_PELOTON" && echo true || echo false)
+  plugin_dis=$(pkg_disabled "$PKG_PLUGIN" && echo true || echo false)
+  studio_inst=$(pkg_installed "$PKG_STUDIO" && echo true || echo false)
+  openride_inst=$( (pkg_installed "dev.digitalducktape.openride.real" || pkg_installed "dev.digitalducktape.openride.beta") && echo true || echo false)
+  grupetto_inst=$( (pkg_installed "com.spop.poverlay" || pkg_installed "com.spop.poverlay.beta") && echo true || echo false)
+  netflix_inst=$(pkg_installed "$PKG_NETFLIX" && echo true || echo false)
+  netflix_pip_dis=$( [[ "$netflix_inst" == "true" ]] && netflix_pip_disabled && echo true || echo false )
+  free_mb="$(data_free_mb)"
+
+  if [[ "$home" != "$PKG_STUDIO/"* ]]; then
+    state="needs_setup"
+  elif [[ "$peloton_inst" == "false" || "$peloton_dis" == "true" ]]; then
+    state="protected"
+  else
+    state="partial"
+  fi
+
+  if [[ "$JSON_OUT" -eq 1 ]]; then
+    cat <<JSON
+{
+  "model": "${model}",
+  "android_api": ${api:-0},
+  "data_free_mb": ${free_mb:-0},
+  "default_home": "${home}",
+  "guard_state": "${state}",
+  "bike_studio_installed": ${studio_inst},
+  "peloton_activity_installed": ${peloton_inst},
+  "peloton_activity_disabled": ${peloton_dis},
+  "peloton_plugin_disabled": ${plugin_dis},
+  "openride_installed": ${openride_inst},
+  "grupetto_installed": ${grupetto_inst},
+  "netflix_installed": ${netflix_inst},
+  "netflix_pip_disabled": ${netflix_pip_dis}
+}
+JSON
+  else
+    echo "Model:              ${model} (Android API ${api})"
+    echo "Free /data space:   ${free_mb} MB"
+    echo "Default Home:       ${home:-<none>}"
+    echo "Guard State:        ${state}"
+    echo "Bike Studio:        ${studio_inst}"
+    echo "Peloton Activity:   installed=${peloton_inst}, disabled=${peloton_dis}"
+    echo "Peloton Plugin UI:  disabled=${plugin_dis}"
+    echo "OpenRide installed: ${openride_inst}"
+    echo "Grupetto installed: ${grupetto_inst}"
+    echo "Netflix installed:  ${netflix_inst} (mini-window disabled=${netflix_pip_dis})"
+  fi
+}
+
+run_install() {
+  local apk="${1:-}"
+  if [[ -z "$apk" || ! -f "$apk" ]]; then
+    echo "Error: APK not found: ${apk}" >&2
+    exit 1
+  fi
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    echo "[dry-run] adb install -r $apk"
+    return
+  fi
+  adb_cmd install -r "$apk"
+}
+
+run_netflix_pip() {
+  local mode="${1:-status}"
+  if ! pkg_installed "$PKG_NETFLIX"; then
+    echo "Netflix ($PKG_NETFLIX) is not installed on this bike; skipping."
+    return 0
+  fi
+  case "$mode" in
+    status)
+      if netflix_pip_disabled; then
+        echo "Netflix mini-window (Picture-in-Picture): disabled"
+      else
+        echo "Netflix mini-window (Picture-in-Picture): enabled"
+      fi
+      ;;
+    off)
+      if [[ "$DRY_RUN" -eq 1 ]]; then
+        echo "[dry-run] adb shell cmd appops set $PKG_NETFLIX PICTURE_IN_PICTURE ignore"
+        return 0
+      fi
+      adb_cmd shell cmd appops set "$PKG_NETFLIX" PICTURE_IN_PICTURE ignore
+      echo "Netflix mini-window disabled (pressing Home returns cleanly to Bike Studio)."
+      ;;
+    on)
+      if [[ "$DRY_RUN" -eq 1 ]]; then
+        echo "[dry-run] adb shell cmd appops set $PKG_NETFLIX PICTURE_IN_PICTURE allow"
+        return 0
+      fi
+      adb_cmd shell cmd appops set "$PKG_NETFLIX" PICTURE_IN_PICTURE allow
+      echo "Netflix mini-window re-enabled."
+      ;;
+    *)
+      echo "Usage: bikestudio-ctl netflix-pip [status|off|on]" >&2
+      exit 1
+      ;;
+  esac
+}
+
+run_protect() {
+  if ! pkg_installed "$PKG_STUDIO"; then
+    echo "Refusing to disable Peloton: $PKG_STUDIO is not installed." >&2
+    exit 1
+  fi
+  local home
+  home="$(current_home)"
+  if [[ "$home" != "$PKG_STUDIO/"* ]]; then
+    echo "Refusing to disable Peloton: default HOME is '${home:-<none>}', not $PKG_STUDIO." >&2
+    echo "First set Bike Studio as your default Home screen on the bike, then re-run 'protect'." >&2
+    exit 1
+  fi
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    echo "[dry-run] adb shell pm disable-user --user 0 $PKG_PELOTON"
+    if pkg_installed "$PKG_PLUGIN"; then
+      echo "[dry-run] adb shell pm disable-user --user 0 $PKG_PLUGIN"
+    fi
+    if pkg_installed "$PKG_NETFLIX"; then
+      echo "[dry-run] adb shell cmd appops set $PKG_NETFLIX PICTURE_IN_PICTURE ignore"
+    fi
+    return
+  fi
+  adb_cmd shell pm disable-user --user 0 "$PKG_PELOTON"
+  if pkg_installed "$PKG_PLUGIN"; then
+    adb_cmd shell pm disable-user --user 0 "$PKG_PLUGIN"
+  fi
+  if pkg_installed "$PKG_NETFLIX"; then
+    adb_cmd shell cmd appops set "$PKG_NETFLIX" PICTURE_IN_PICTURE ignore
+    echo "Netflix mini-window disabled (pressing Home returns cleanly to Bike Studio)."
+  fi
+  echo "All set: Peloton sign-in prompt disabled across sleep/wake. Run 'bikestudio-ctl restore' anytime to revert."
+}
+
+run_restore() {
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    echo "[dry-run] adb shell pm enable $PKG_PELOTON"
+    echo "[dry-run] adb shell pm enable $PKG_PLUGIN"
+    if pkg_installed "$PKG_NETFLIX"; then
+      echo "[dry-run] adb shell cmd appops set $PKG_NETFLIX PICTURE_IN_PICTURE allow"
+    fi
+    echo "[dry-run] adb shell am start -a android.settings.HOME_SETTINGS"
+    return
+  fi
+  if pkg_installed "$PKG_PELOTON"; then
+    adb_cmd shell pm enable "$PKG_PELOTON"
+  fi
+  if pkg_installed "$PKG_PLUGIN"; then
+    adb_cmd shell pm enable "$PKG_PLUGIN"
+  fi
+  if pkg_installed "$PKG_NETFLIX"; then
+    adb_cmd shell cmd appops set "$PKG_NETFLIX" PICTURE_IN_PICTURE allow
+  fi
+  adb_cmd shell am start -a android.settings.HOME_SETTINGS >/dev/null
+  echo "Restored Peloton packages and opened Home Screen settings on the bike. Choose Peloton -> Always."
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -s) SERIAL="$2"; shift 2 ;;
+    --dry-run) DRY_RUN=1; shift ;;
+    --json) JSON_OUT=1; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) break ;;
+  esac
+done
+
+CMD="${1:-}"
+shift || true
+
+case "$CMD" in
+  doctor) run_doctor ;;
+  install) run_install "$@" ;;
+  protect) run_protect ;;
+  netflix-pip) run_netflix_pip "$@" ;;
+  restore) run_restore ;;
+  *) usage; exit 1 ;;
+esac

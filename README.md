@@ -1,0 +1,158 @@
+# Bike Studio
+
+A purpose-built Android home screen for Peloton Bike and Bike+ tablets (Android 9–11, 22" landscape touchscreen).
+
+![Bike Studio Home screen on Peloton Bike+](docs/images/home.png)
+
+When using a Peloton tablet with third-party riding apps, standard Android launchers like Lawnchair or Nova are designed for handheld phones rather than a 22-inch landscape screen, and the stock Peloton activation screen can reappear after the tablet sleeps.
+
+**Bike Studio** provides a clean, dedicated home screen tailored for the bike's display:
+- **Reversible, non-root setup:** no rooting, no permanent changes, and no factory reset needed to go back. You can return to stock Peloton right on the bike in two steps.
+- **Built around open-source riding apps:** launches [OpenRide](https://github.com/digitalducktape/OpenRide) for coached classes and pairs cleanly with [Grupetto](https://github.com/doudar/grupetto) for a live floating metrics bar and Bluetooth/ANT+ broadcast (Zwift, Garmin, Wahoo, smartwatches).
+- **Adaptive Home shelf:** automatically discovers installed streaming, music, and training apps (including Android TV apps), starts with a clean 2×2 shelf (**Grupetto**, **Netflix**, **SmartTube**, **All Apps**) that expands up to 5 favorites in **Customize** or via long-press on any tile.
+- **Bike Status & Restore Peloton:** checks whether Bike Studio is the default Home screen, monitors `/data` storage headroom (with a top-bar alert if space runs low), and includes a guided two-step flow to restore the original Peloton Home screen anytime.
+- **In-app Updates & Changelogs:** checks official GitHub Releases for your installed ride apps (OpenRide, Grupetto, and Bike Studio), shows combined release notes across every version you're behind, and lets you update one app or all of them right from the bike—no computer needed after initial setup.
+
+<details>
+<summary>More screenshots (App Updates & Bike Status)</summary>
+
+![App Updates with GitHub Releases and changelogs](docs/images/updates.png)
+
+![Bike Status with storage headroom and Restore Peloton](docs/images/bike-status.png)
+
+</details>
+
+---
+
+## What You'll Want Installed
+
+You only need a **USB cable** (USB-C for Bike+, Micro-USB for Gen 2 Bike) and a laptop for a one-time ~5-minute setup.
+
+| App | What it does | Link |
+|---|---|---|
+| **Bike Studio** *(this repo)* | The 22" home screen, app shelf, Bike Status, in-app updates, and Restore Peloton wizard | [Latest Release](https://github.com/jimbasilio/bike-studio/releases/latest) |
+| **OpenRide** | Free coached cycling classes (YouTube) and ride tracking directly on the bike | [digitalducktape/OpenRide](https://github.com/digitalducktape/OpenRide) |
+| **Grupetto** *(recommended)* | Floating live power/cadence/resistance/HR bar over any app + Bluetooth/ANT+ bridge for Zwift, bike computers, or watches | [doudar/grupetto](https://github.com/doudar/grupetto) |
+| **OpenPelo** *(optional)* | Point-and-click desktop installer for Mac/Windows if you don't want to touch a terminal | [doudar/Openpelo](https://github.com/doudar/Openpelo) |
+
+Plus everyday streaming and music apps while riding — **Netflix** (often already on the bike), **SmartTube** (ad-free YouTube), **Prime Video**, **Spotify**, Disney+, Firefox, etc. — Bike Studio picks them up automatically as soon as they're installed.
+
+---
+
+## Step 0: One-Time Prep on Your Bike (2 minutes)
+
+Every setup method below starts with turning on Android's built-in USB Debugging (a standard Android developer setting, not rooting):
+
+1. On your Peloton screen, open **Settings → Device Settings → System → About Tablet**.
+2. Tap **Build Number** 7 times until it says *"You are now a developer."*
+3. Go back one screen to **System → Developer Options** and turn on **USB Debugging**.
+4. Connect your laptop to the tablet's USB port (see hardware notes below). When the bike pops up **"Allow USB debugging?"**, check *Always allow from this computer* and tap **Allow**.
+
+### Finding the USB Port (Cable Tips)
+- **Peloton Bike+ (USB-C):** Swivel the touchscreen around and tilt it up so you can see the back clearly. Gently pop off the snap-on plastic cover panel on the back of the screen (no screws needed just to reach the port). The **USB-C port inside is deeply recessed and tight**:
+  - Use a **slim-housing USB-C data cable** (thick molded/rugged USB-C plugs often hit the plastic bezel before seating fully).
+  - Avoid charge-only cables — if `adb devices` shows nothing, try a different data cable first.
+- **Peloton Bike (Gen 2, Micro-USB):** The Micro-USB port is on the rear of the touchscreen. Make sure you use a **data-capable** Micro-USB cable (many cheap Micro-USB cords are charge-only).
+- *(Optional: once connected over USB, you can switch to Wi-Fi ADB with `adb tcpip 5555` and snap the rear cover right back on.)*
+
+---
+
+## Getting Set Up (Pick the Path That Fits You)
+
+### Option A: Let an AI Agent Do the Setup (Easiest)
+
+If you use an AI coding assistant (**Claude Code**, **Antigravity**, **Codex**, **Cursor**, etc.), this repo includes an [AGENTS.md](AGENTS.md) playbook and a safe, JSON-emitting helper script (`scripts/bikestudio-ctl`) built specifically so an agent can handle the ADB commands for you without guessing.
+
+Plug your laptop into the bike, open your AI agent, and paste:
+
+> Clone `https://github.com/jimbasilio/bike-studio`, read `AGENTS.md`, and help me set up my Peloton tablet without rooting it. Check the bike with `bikestudio-ctl doctor --json`, install Bike Studio plus the latest official releases of OpenRide and Grupetto, walk me through setting Bike Studio as the default Home screen, and disable the Peloton activation prompt so Bike Studio stays active after sleep/wake.
+
+The agent will inspect your bike, install the apps, pause while you select **Bike Studio → Always** on the bike screen, disable the activation prompt only after verifying Home works, and give you the rollback command.
+
+### Option B: Point-and-Click with OpenPelo (No Terminal)
+
+1. Download and run [OpenPelo](https://github.com/doudar/Openpelo) on your Mac or Windows PC.
+2. Use OpenPelo to install **OpenRide**, **Grupetto**, and the **Bike Studio** APK.
+3. On the bike, press **Home** (or open **Settings → Apps → Default apps → Home app**) and select **Bike Studio → Always**.
+4. *(Optional)* To keep Bike Studio active across sleep/wake without the Peloton activation prompt reappearing, run one command from your computer:
+   ```bash
+   ./scripts/bikestudio-ctl protect
+   ```
+
+### Option C: Manual 4-Command Setup (Terminal / ADB)
+
+Make sure `adb` (`android-platform-tools`) is installed and `adb devices` shows your bike as `device`:
+
+```bash
+# 1. Inspect the bike (read-only)
+./scripts/bikestudio-ctl doctor
+
+# 2. Install Bike Studio (also install OpenRide / Grupetto APKs with: adb install -r <file>.apk)
+./scripts/bikestudio-ctl install app/build/outputs/apk/debug/app-debug.apk
+
+# 3. On the bike screen: set Bike Studio as Default Home (Settings -> Default apps -> Home app)
+
+# 4. Disable the Peloton activation prompt across sleep/wake (refuses to run until Home is verified)
+./scripts/bikestudio-ctl protect
+```
+
+---
+
+## How OpenRide and Grupetto Fit Together
+
+First-time users often wonder why there are two cycling apps:
+
+- **OpenRide** is where you browse and take free coached classes. It can also show its own built-in stats.
+- **Grupetto** runs a richer floating stats bar over *any* app (Netflix, YouTube, OpenRide, etc.) and broadcasts your bike's power/cadence over Bluetooth & ANT+ so watches, bike computers, or Zwift can read your ride.
+
+In **Customize → Ride Mode**, pick whichever fits how you ride:
+1. **OpenRide + Grupetto (Recommended):** Use **Take a Class** for OpenRide and tap **Grupetto** on Home whenever you want live stats over any app or to connect a watch / Zwift. *(Tip: turn off OpenRide's floating stats in OpenRide Settings so you don't see two sets of numbers at once.)*
+2. **OpenRide Only:** Just OpenRide for classes and stats — nothing extra running.
+3. **Early Access:** Also surfaces test builds if you run beta ride apps.
+
+### Streaming & Music Apps on Your Bike (Netflix, Prime Video, SmartTube, Spotify)
+
+If **Netflix** is already on your bike (Peloton ships it on newer firmware), you don't need to reinstall it — Bike Studio picks it up automatically. When you press Home while watching Netflix, Android normally shrinks Netflix into a small floating video window over Bike Studio and your stats bar. Running `./scripts/bikestudio-ctl protect` turns that mini-window off automatically, or you can toggle it anytime:
+
+```bash
+./scripts/bikestudio-ctl netflix-pip off   # keep Home clean when leaving Netflix
+./scripts/bikestudio-ctl netflix-pip on    # re-enable Netflix mini-window
+```
+
+**Prime Video**, **SmartTube**, and **Spotify** also work natively on Peloton tablets (no Google Play Services required). Note that official Google apps like YouTube Music require Google Play Services and won't sign in natively — use SmartTube or a browser instead.
+
+> **Storage tip:** Peloton Bike and Bike+ tablets have a modest `/data` partition (~4 GB usable app space, much of it used by pre-installed system software). The core **Bike Studio + OpenRide + Grupetto + SmartTube** stack uses ~130 MB, leaving plenty of room for Netflix, Prime Video, and Spotify — just keep **Smart Downloads / Offline Downloads** turned off in those apps and aim to keep at least ~400 MB free for smooth updates. Bike Studio monitors free space automatically in **Bike Status** (tap the Storage card to jump straight to Android's Storage breakdown) and alerts you in the top bar if storage gets low.
+
+---
+
+## Restoring Original Peloton Home (Anytime)
+
+Nothing here roots the tablet or deletes Peloton's software.
+
+- **Right on the bike (no computer needed):** Tap **Restore Peloton** at the bottom of Bike Studio. Step 1 opens Peloton's App Info screen where you tap **Enable**; Step 2 opens Android's Home picker where you pick **Peloton → Always**.
+- **From a computer (1 command):**
+  ```bash
+  ./scripts/bikestudio-ctl restore
+  ```
+
+> **Note on Peloton updates:** Occasionally a Peloton system update can re-enable Peloton's sign-in screen or reset your Home app. Bike Studio checks live status on every resume — if anything changes, the top **All set** pill immediately turns yellow/red (**Review setup** / **Finish setup**) and tells you what changed.
+
+---
+
+## Building from Source
+
+Requires JDK 17 and the Android SDK (`compileSdk 34`, `minSdk 28`). Pure Kotlin + native Android Views — no analytics, no third-party SDKs, ~2.5 MB APK (uses `INTERNET` and `REQUEST_INSTALL_PACKAGES` strictly for GitHub Release checks and user-approved APK updates).
+
+```bash
+./gradlew :app:testDebugUnitTest :app:assembleDebug
+```
+
+## Disclaimer
+
+Bike Studio is an independent, non-commercial open-source project and is **not affiliated with, authorized, or endorsed by Peloton Interactive, Inc.** "Peloton" and "Peloton Bike" are trademarks of their owner, used here only to describe the hardware this app runs on.
+
+This software is provided **as-is, without warranty, and at your own risk** (see [LICENSE](LICENSE)). While setup uses standard non-root Android settings and is designed to be reversible, future firmware updates may change system behavior. Please do not contact Peloton Support for help with Bike Studio or other sideloaded apps.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

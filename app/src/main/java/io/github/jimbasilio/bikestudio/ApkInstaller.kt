@@ -1,0 +1,402 @@
+package io.github.jimbasilio.bikestudio
+
+import android.app.Activity
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageInstaller
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
+
+sealed class InstallProgress {
+    object Idle : InstallProgress()
+    data class Downloading(
+        val packageName: String,
+        val displayName: String,
+        val version: String,
+        val bytesRead: Long,
+        val totalBytes: Long,
+        val queueIndex: Int,
+        val queueTotal: Int,
+    ) : InstallProgress()
+
+    data class Staging(
+        val packageName: String,
+        val displayName: String,
+        val version: String,
+    ) : InstallProgress()
+
+    data class AwaitingConfirmation(
+        val packageName: String,
+        val displayName: String,
+        val version: String,
+    ) : InstallProgress()
+
+    data class Succeeded(
+        val packageName: String,
+        val displayName: String,
+        val version: String,
+    ) : InstallProgress()
+
+    data class Failed(
+        val packageName: String,
+        val displayName: String,
+        val message: String,
+        val cancelled: Boolean = false,
+    ) : InstallProgress()
+}
+
+class ApkInstaller(
+    private val context: Context,
+    private val onStateChanged: (InstallProgress) -> Unit,
+    private val onBatchComplete: () -> Unit,
+) {
+    private val executor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private val queue = ArrayDeque<AppUpdateStatus>()
+    private var activeItem: AppUpdateStatus? = null
+    private var activeFile: File? = null
+    private var queueTotal = 0
+    private var queueIndex = 0
+
+    @Volatile
+    var currentState: InstallProgress = InstallProgress.Idle
+        private set
+
+    fun isBusy(): Boolean = activeItem != null
+
+    fun canRequestPackageInstalls(): Boolean = context.packageManager.canRequestPackageInstalls()
+
+    fun unknownSourcesSettingsIntent(): Intent =
+        Intent(
+            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+            Uri.parse("package:${context.packageName}"),
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    fun startSingle(status: AppUpdateStatus) {
+        if (isBusy() || !status.hasUpdate) return
+        queue.clear()
+        queue.addLast(status)
+        queueTotal = 1
+        queueIndex = 0
+        startNextInQueue()
+    }
+
+    fun startBatch(statuses: List<AppUpdateStatus>) {
+        if (isBusy()) return
+        val ordered = AppUpdateEngine.orderForBatchUpgrade(statuses)
+        if (ordered.isEmpty()) return
+        queue.clear()
+        ordered.forEach { queue.addLast(it) }
+        queueTotal = ordered.size
+        queueIndex = 0
+        startNextInQueue()
+    }
+
+    private fun startNextInQueue() {
+        val next = queue.removeFirstOrNull()
+        if (next == null) {
+            activeItem = null
+            activeFile = null
+            queueTotal = 0
+            queueIndex = 0
+            mainHandler.post { onBatchComplete() }
+            return
+        }
+        val release = next.latestRelease
+        val url = release?.apkDownloadUrl
+        if (release == null || url == null || !AppUpdateEngine.isAllowedDownloadUrl(url)) {
+            emit(InstallProgress.Failed(next.app.packageName, next.app.displayName, "No verified GitHub APK asset found."))
+            activeItem = null
+            queue.clear()
+            return
+        }
+
+        activeItem = next
+        queueIndex += 1
+        val currentIdx = queueIndex
+        val currentTotal = queueTotal
+        val versionLabel = AppUpdateEngine.formatVersionLabel(release.tagName)
+
+        emit(
+            InstallProgress.Downloading(
+                packageName = next.app.packageName,
+                displayName = next.app.displayName,
+                version = versionLabel,
+                bytesRead = 0L,
+                totalBytes = release.apkSizeBytes,
+                queueIndex = currentIdx,
+                queueTotal = currentTotal,
+            ),
+        )
+
+        executor.execute {
+            try {
+                val apkFile = downloadApk(
+                    downloadUrl = url,
+                    expectedSize = release.apkSizeBytes,
+                    fileName = "${next.app.packageName}-${release.tagName}.apk",
+                ) { read, total ->
+                    emit(
+                        InstallProgress.Downloading(
+                            packageName = next.app.packageName,
+                            displayName = next.app.displayName,
+                            version = versionLabel,
+                            bytesRead = read,
+                            totalBytes = total,
+                            queueIndex = currentIdx,
+                            queueTotal = currentTotal,
+                        ),
+                    )
+                }
+                activeFile = apkFile
+                emit(InstallProgress.Staging(next.app.packageName, next.app.displayName, versionLabel))
+                commitPackageSession(apkFile, next.app.packageName, versionLabel)
+            } catch (ex: Exception) {
+                activeFile?.delete()
+                activeFile = null
+                activeItem = null
+                queue.clear()
+                emit(
+                    InstallProgress.Failed(
+                        packageName = next.app.packageName,
+                        displayName = next.app.displayName,
+                        message = ex.message ?: "Download or install setup failed.",
+                    ),
+                )
+            }
+        }
+    }
+
+    fun handleInstallBroadcast(activity: Activity, intent: Intent) {
+        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        val pkg = intent.getStringExtra(EXTRA_TARGET_PACKAGE) ?: activeItem?.app?.packageName ?: return
+        val version = intent.getStringExtra(EXTRA_TARGET_VERSION) ?: ""
+        val displayName = activeItem?.app?.displayName
+            ?: AppUpdateEngine.defaultTrackedApps.firstOrNull { it.packageName == pkg }?.displayName
+            ?: pkg
+
+        when (status) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                @Suppress("DEPRECATION")
+                val confirmIntent = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+                if (confirmIntent != null) {
+                    emit(InstallProgress.AwaitingConfirmation(pkg, displayName, version))
+                    try {
+                        activity.startActivity(confirmIntent)
+                    } catch (ex: Exception) {
+                        finishWithFailure(pkg, displayName, "Couldn't open Android installer: ${ex.message}")
+                    }
+                } else {
+                    finishWithFailure(pkg, displayName, "Android installer did not return a confirmation screen.")
+                }
+            }
+
+            PackageInstaller.STATUS_SUCCESS -> {
+                activeFile?.delete()
+                activeFile = null
+                activeItem = null
+                emit(InstallProgress.Succeeded(pkg, displayName, version))
+                if (queue.isNotEmpty()) {
+                    mainHandler.postDelayed({ startNextInQueue() }, 500L)
+                } else {
+                    mainHandler.post { onBatchComplete() }
+                }
+            }
+
+            PackageInstaller.STATUS_FAILURE_ABORTED -> {
+                activeFile?.delete()
+                activeFile = null
+                activeItem = null
+                queue.clear()
+                emit(InstallProgress.Failed(pkg, displayName, "Update cancelled.", cancelled = true))
+            }
+
+            else -> {
+                val rawMsg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty()
+                finishWithFailure(pkg, displayName, explainInstallFailure(status, rawMsg, displayName))
+            }
+        }
+    }
+
+    private fun finishWithFailure(pkg: String, displayName: String, message: String) {
+        activeFile?.delete()
+        activeFile = null
+        activeItem = null
+        queue.clear()
+        emit(InstallProgress.Failed(pkg, displayName, message))
+    }
+
+    private fun downloadApk(
+        downloadUrl: String,
+        expectedSize: Long,
+        fileName: String,
+        onProgress: (Long, Long) -> Unit,
+    ): File {
+        val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+        // Clean previous cached APKs so cache stays tiny.
+        dir.listFiles()?.forEach { it.delete() }
+
+        val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        val tempFile = File(dir, "$safeName.part")
+        val finalFile = File(dir, safeName)
+
+        var currentUrl = downloadUrl
+        var hops = 0
+        var conn: HttpURLConnection? = null
+        try {
+            while (true) {
+                if (!AppUpdateEngine.isAllowedDownloadUrl(currentUrl)) {
+                    throw SecurityException("Blocked non-GitHub download URL.")
+                }
+                conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = false
+                    requestMethod = "GET"
+                    connectTimeout = 15_000
+                    readTimeout = 30_000
+                    setRequestProperty("User-Agent", "BikeStudio-Updater/2.0")
+                }
+                val code = conn.responseCode
+                if (code in listOf(301, 302, 303, 307, 308)) {
+                    val loc = conn.getHeaderField("Location")
+                        ?: throw IllegalStateException("Redirect missing Location header.")
+                    conn.disconnect()
+                    currentUrl = URL(URL(currentUrl), loc).toString()
+                    hops += 1
+                    if (hops > 5) throw IllegalStateException("Too many redirects downloading APK.")
+                    continue
+                }
+                if (code != HttpURLConnection.HTTP_OK) {
+                    throw IllegalStateException("Download failed (HTTP $code).")
+                }
+                break
+            }
+
+            val connection = conn ?: throw IllegalStateException("No HTTP connection.")
+            val totalBytes = connection.contentLengthLong.takeIf { it > 0L } ?: expectedSize
+            var bytesRead = 0L
+            var lastReportMs = 0L
+
+            connection.inputStream.use { input ->
+                FileOutputStream(tempFile).use { output ->
+                    val buffer = ByteArray(32 * 1024)
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        output.write(buffer, 0, n)
+                        bytesRead += n
+                        val now = System.currentTimeMillis()
+                        if (now - lastReportMs >= 120L || bytesRead == totalBytes) {
+                            lastReportMs = now
+                            onProgress(bytesRead, totalBytes)
+                        }
+                    }
+                    output.flush()
+                }
+            }
+            if (bytesRead <= 0L) {
+                throw IllegalStateException("Downloaded APK file was empty.")
+            }
+            if (finalFile.exists()) finalFile.delete()
+            if (!tempFile.renameTo(finalFile)) {
+                throw IllegalStateException("Could not finalize downloaded APK.")
+            }
+            return finalFile
+        } finally {
+            conn?.disconnect()
+            if (tempFile.exists()) tempFile.delete()
+        }
+    }
+
+    private fun commitPackageSession(apkFile: File, expectedPackageName: String, versionLabel: String) {
+        val installer = context.packageManager.packageInstaller
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+            setAppPackageName(expectedPackageName)
+            setSize(apkFile.length())
+        }
+        val sessionId = installer.createSession(params)
+        var session: PackageInstaller.Session? = null
+        try {
+            session = installer.openSession(sessionId)
+            FileInputStream(apkFile).use { input ->
+                session.openWrite("base.apk", 0L, apkFile.length()).use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                    }
+                    session.fsync(out)
+                }
+            }
+            val resultIntent = Intent(ACTION_INSTALL_RESULT).apply {
+                setPackage(context.packageName)
+                putExtra(EXTRA_TARGET_PACKAGE, expectedPackageName)
+                putExtra(EXTRA_TARGET_VERSION, versionLabel)
+            }
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+            } else {
+                PendingIntent.FLAG_UPDATE_CURRENT
+            }
+            val pending = PendingIntent.getBroadcast(context, sessionId, resultIntent, flags)
+            session.commit(pending.intentSender)
+        } catch (ex: Exception) {
+            try {
+                session?.abandon()
+            } catch (_: Exception) {
+            }
+            throw ex
+        } finally {
+            try {
+                session?.close()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun emit(progress: InstallProgress) {
+        currentState = progress
+        mainHandler.post { onStateChanged(progress) }
+    }
+
+    fun shutdown() {
+        executor.shutdownNow()
+    }
+
+    companion object {
+        const val ACTION_INSTALL_RESULT = "io.github.jimbasilio.bikestudio.ACTION_INSTALL_RESULT"
+        private const val EXTRA_TARGET_PACKAGE = "target_package"
+        private const val EXTRA_TARGET_VERSION = "target_version"
+
+        fun explainInstallFailure(status: Int, rawMessage: String, displayName: String): String {
+            val upper = rawMessage.uppercase()
+            return when {
+                status == PackageInstaller.STATUS_FAILURE_CONFLICT ||
+                    upper.contains("UPDATE_INCOMPATIBLE") ||
+                    upper.contains("SIGNATURES") ->
+                    "Signing key mismatch — the installed $displayName was signed with a different key than the official GitHub release."
+                status == PackageInstaller.STATUS_FAILURE_STORAGE ->
+                    "Not enough free storage on the tablet to install $displayName."
+                status == PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->
+                    "This APK is not compatible with this tablet's Android version."
+                status == PackageInstaller.STATUS_FAILURE_BLOCKED ->
+                    "Android blocked the installation. Check 'Install unknown apps' permission."
+                rawMessage.isNotBlank() ->
+                    "Install failed: $rawMessage"
+                else ->
+                    "Install failed (status $status)."
+            }
+        }
+    }
+}

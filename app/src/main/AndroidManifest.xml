@@ -1,0 +1,48 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Android 11+ package visibility for a HOME launcher so all installed apps
+         (normal + TV/Leanback) and Peloton stock packages can be discovered cleanly. -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <!-- Needed only for checking GitHub Releases and downloading user-approved APK updates. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+        </intent>
+        <package android:name="com.peloton.activity" />
+        <package android:name="com.peloton.launcher" />
+        <package android:name="com.onepeloton.systempluginui" />
+        <package android:name="dev.digitalducktape.openride.real" />
+        <package android:name="dev.digitalducktape.openride.beta" />
+        <package android:name="com.spop.poverlay" />
+        <package android:name="com.spop.poverlay.beta" />
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:icon="@drawable/ic_launcher_bike"
+        android:label="Bike Studio"
+        android:theme="@style/BikeStudioTheme">
+
+        <activity
+            android:name=".StudioActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="landscape"
+            android:stateNotNeeded="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
