@@ -5,6 +5,7 @@ set -euo pipefail
 # Safe, idempotent, supports --dry-run and --json (for humans, OpenPelo, or AI agents).
 
 PKG_STUDIO="io.github.jimbasilio.bikestudio"
+PKG_AFFERFREE="org.afferfree"
 PKG_PELOTON="com.peloton.activity"
 PKG_PLUGIN="com.onepeloton.systempluginui"
 PKG_NETFLIX="com.netflix.mediaclient"
@@ -55,8 +56,12 @@ data_free_mb() {
   adb_cmd shell df -k /data 2>/dev/null | tr -d '\r' | awk 'NR==2 {printf "%d", $4/1024}' || echo 0
 }
 
+pkg_version() {
+  adb_cmd shell dumpsys package "$1" 2>/dev/null | tr -d '\r' | awk -F= '/versionName=/{print $2; exit}' || true
+}
+
 run_doctor() {
-  local model api home peloton_inst peloton_dis plugin_dis studio_inst openride_inst grupetto_inst netflix_inst netflix_pip_dis free_mb state
+  local model api home peloton_inst peloton_dis plugin_dis studio_inst openride_inst grupetto_inst afferfree_inst afferfree_ver netflix_inst netflix_pip_dis free_mb state
   model="$(adb_cmd shell getprop ro.product.model | tr -d '\r')"
   api="$(adb_cmd shell getprop ro.build.version.sdk | tr -d '\r')"
   home="$(current_home)"
@@ -66,6 +71,8 @@ run_doctor() {
   studio_inst=$(pkg_installed "$PKG_STUDIO" && echo true || echo false)
   openride_inst=$( (pkg_installed "dev.digitalducktape.openride.real" || pkg_installed "dev.digitalducktape.openride.beta") && echo true || echo false)
   grupetto_inst=$( (pkg_installed "com.spop.poverlay" || pkg_installed "com.spop.poverlay.beta") && echo true || echo false)
+  afferfree_inst=$(pkg_installed "$PKG_AFFERFREE" && echo true || echo false)
+  afferfree_ver=$( [[ "$afferfree_inst" == "true" ]] && pkg_version "$PKG_AFFERFREE" || echo "" )
   netflix_inst=$(pkg_installed "$PKG_NETFLIX" && echo true || echo false)
   netflix_pip_dis=$( [[ "$netflix_inst" == "true" ]] && netflix_pip_disabled && echo true || echo false )
   free_mb="$(data_free_mb)"
@@ -92,6 +99,8 @@ run_doctor() {
   "peloton_plugin_disabled": ${plugin_dis},
   "openride_installed": ${openride_inst},
   "grupetto_installed": ${grupetto_inst},
+  "afferfree_installed": ${afferfree_inst},
+  "afferfree_version": "${afferfree_ver}",
   "netflix_installed": ${netflix_inst},
   "netflix_pip_disabled": ${netflix_pip_dis}
 }
@@ -106,6 +115,7 @@ JSON
     echo "Peloton Plugin UI:  disabled=${plugin_dis}"
     echo "OpenRide installed: ${openride_inst}"
     echo "Grupetto installed: ${grupetto_inst}"
+    echo "AfferFree:          installed=${afferfree_inst}${afferfree_ver:+ (v${afferfree_ver})}"
     echo "Netflix installed:  ${netflix_inst} (mini-window disabled=${netflix_pip_dis})"
   fi
 }

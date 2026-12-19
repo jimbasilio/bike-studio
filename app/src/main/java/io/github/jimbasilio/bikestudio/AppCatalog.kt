@@ -29,6 +29,7 @@ object AppCatalog {
     const val PKG_OPENRIDE_BETA = "dev.digitalducktape.openride.beta"
     const val PKG_GRUPETTO = "com.spop.poverlay"
     const val PKG_GRUPETTO_BETA = "com.spop.poverlay.beta"
+    const val PKG_AFFERFREE = "org.afferfree"
     const val PKG_PELOTON_ACTIVITY = "com.peloton.activity"
     const val PKG_PELOTON_LAUNCHER = "com.peloton.launcher"
     const val PKG_PELOTON_PLUGIN_UI = "com.onepeloton.systempluginui"
@@ -81,6 +82,7 @@ object AppCatalog {
 
         // Tools
         "com.android.settings" to CuratedMeta("Settings", AppCategory.TOOLS, StudioTheme.MUTED, 500),
+        PKG_AFFERFREE to CuratedMeta("AfferFree", AppCategory.TOOLS, StudioTheme.CYAN, 502, subtitle = "Bike Sensor Driver", autoPin = false),
         "com.aurora.store" to CuratedMeta("Aurora Store", AppCategory.TOOLS, StudioTheme.CYAN, 505),
         "app.lawnchair" to CuratedMeta("Lawnchair", AppCategory.TOOLS, StudioTheme.MUTED, 510),
         "com.teslacoilsw.launcher" to CuratedMeta("Nova Launcher", AppCategory.TOOLS, StudioTheme.MUTED, 511),

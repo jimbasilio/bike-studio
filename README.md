@@ -11,7 +11,7 @@ When using a Peloton tablet with third-party riding apps, standard Android launc
 - **Built around open-source riding apps:** launches [OpenRide](https://github.com/digitalducktape/OpenRide) for coached classes and pairs cleanly with [Grupetto](https://github.com/doudar/grupetto) for a live floating metrics bar and Bluetooth/ANT+ broadcast (Zwift, Garmin, Wahoo, smartwatches).
 - **Adaptive Home shelf:** automatically discovers installed streaming, music, and training apps (including Android TV apps), starts with a clean 2×2 shelf (**Grupetto**, **Netflix**, **SmartTube**, **All Apps**) that expands up to 5 favorites in **Customize** or via long-press on any tile.
 - **Bike Status & Restore Peloton:** checks whether Bike Studio is the default Home screen, monitors `/data` storage headroom (with a top-bar alert if space runs low), and includes a guided two-step flow to restore the original Peloton Home screen anytime.
-- **In-app Updates & Changelogs:** checks official GitHub Releases for your installed ride apps (OpenRide, Grupetto, and Bike Studio), shows combined release notes across every version you're behind, and lets you update one app or all of them right from the bike—no computer needed after initial setup.
+- **In-app Updates, Installs & Changelogs:** checks official GitHub Releases for core ride apps (**OpenRide**, **Grupetto**, **AfferFree**, and **Bike Studio**), shows combined release notes across every version you're behind, and lets you install missing core apps or update installed ones right from the bike—no computer needed after initial setup.
 
 <details>
 <summary>More screenshots (App Updates & Bike Status)</summary>
@@ -33,6 +33,7 @@ You only need a **USB cable** (USB-C for Bike+, Micro-USB for Gen 2 Bike) and a 
 | **Bike Studio** *(this repo)* | The 22" home screen, app shelf, Bike Status, in-app updates, and Restore Peloton wizard | [Latest Release](https://github.com/jimbasilio/bike-studio/releases/latest) |
 | **OpenRide** | Free coached cycling classes (YouTube) and ride tracking directly on the bike | [digitalducktape/OpenRide](https://github.com/digitalducktape/OpenRide) |
 | **Grupetto** *(recommended)* | Floating live power/cadence/resistance/HR bar over any app + Bluetooth/ANT+ bridge for Zwift, bike computers, or watches | [doudar/grupetto](https://github.com/doudar/grupetto) |
+| **AfferFree** *(sensor driver)* | Open-source USB bike sensor driver so OpenRide and Grupetto can read cadence, resistance, and power directly on newer firmware | [doudar/AfferFree](https://github.com/doudar/AfferFree) |
 | **OpenPelo** *(optional)* | Point-and-click desktop installer for Mac/Windows if you don't want to touch a terminal | [doudar/Openpelo](https://github.com/doudar/Openpelo) |
 
 Plus everyday streaming and music apps while riding — **Netflix** (often already on the bike), **SmartTube** (ad-free YouTube), **Prime Video**, **Spotify**, Disney+, Firefox, etc. — Bike Studio picks them up automatically as soon as they're installed.
@@ -65,7 +66,7 @@ If you use an AI coding assistant (**Claude Code**, **Antigravity**, **Codex**, 
 
 Plug your laptop into the bike, open your AI agent, and paste:
 
-> Clone `https://github.com/jimbasilio/bike-studio`, read `AGENTS.md`, and help me set up my Peloton tablet without rooting it. Check the bike with `bikestudio-ctl doctor --json`, install Bike Studio plus the latest official releases of OpenRide and Grupetto, walk me through setting Bike Studio as the default Home screen, and disable the Peloton activation prompt so Bike Studio stays active after sleep/wake.
+> Clone `https://github.com/jimbasilio/bike-studio`, read `AGENTS.md`, and help me set up my Peloton tablet without rooting it. Check the bike with `bikestudio-ctl doctor --json`, install Bike Studio plus the latest official releases of OpenRide, Grupetto, and AfferFree (if needed for my firmware), walk me through setting Bike Studio as the default Home screen, and disable the Peloton activation prompt so Bike Studio stays active after sleep/wake.
 
 The agent will inspect your bike, install the apps, pause while you select **Bike Studio → Always** on the bike screen, disable the activation prompt only after verifying Home works, and give you the rollback command.
 

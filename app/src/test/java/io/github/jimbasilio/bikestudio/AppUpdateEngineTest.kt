@@ -142,4 +142,63 @@ class AppUpdateEngineTest {
         assertTrue(msg.contains("Signing key mismatch"))
         assertTrue(msg.contains("Grupetto"))
     }
+
+    @Test
+    fun afferFreeAssetMatchingSelectsUsbAndSkipsTestKey() {
+        val afferFree = AppUpdateEngine.defaultTrackedApps.first { it.packageName == AppCatalog.PKG_AFFERFREE }
+        val sampleJson = """
+            [
+              {
+                "tag_name": "v0.3.0",
+                "name": "AfferFree v0.3.0",
+                "draft": false,
+                "prerelease": false,
+                "published_at": "2026-12-20T12:00:00Z",
+                "body": "- Signed USB release",
+                "assets": [
+                  {"name": "AfferFree-0.3.0-test-key.apk", "size": 700000, "browser_download_url": "https://github.com/doudar/AfferFree/releases/download/v0.3.0/AfferFree-0.3.0-test-key.apk"},
+                  {"name": "AfferFree-0.3.0-usb-debug.apk", "size": 900000, "browser_download_url": "https://github.com/doudar/AfferFree/releases/download/v0.3.0/AfferFree-0.3.0-usb-debug.apk"},
+                  {"name": "AfferFree-0.3.0-usb-release.apk", "size": 850000, "browser_download_url": "https://github.com/doudar/AfferFree/releases/download/v0.3.0/AfferFree-0.3.0-usb-release.apk"}
+                ]
+              },
+              {
+                "tag_name": "v0.2.1",
+                "name": "AfferFree v0.2.1",
+                "draft": false,
+                "prerelease": true,
+                "published_at": "2026-12-19T12:00:00Z",
+                "body": "- USB Host preview",
+                "assets": [
+                  {"name": "AfferFree-0.2.1-test-key.apk", "size": 706133, "browser_download_url": "https://github.com/doudar/AfferFree/releases/download/v0.2.1/AfferFree-0.2.1-test-key.apk"},
+                  {"name": "AfferFree-0.2.1-usb-debug.apk", "size": 920671, "browser_download_url": "https://github.com/doudar/AfferFree/releases/download/v0.2.1/AfferFree-0.2.1-usb-debug.apk"}
+                ]
+              }
+            ]
+        """.trimIndent()
+
+        val stable = AppUpdateEngine.parseReleasesJson(sampleJson, afferFree.assetRegex, includePrereleases = false, prereleaseAssetRegex = afferFree.prereleaseAssetRegex)
+        assertEquals(1, stable.size)
+        assertEquals("AfferFree-0.3.0-usb-release.apk", stable[0].apkName)
+
+        val withPre = AppUpdateEngine.parseReleasesJson(sampleJson, afferFree.assetRegex, includePrereleases = true, prereleaseAssetRegex = afferFree.prereleaseAssetRegex)
+        assertEquals(2, withPre.size)
+        // Release asset still beats debug asset when both exist on v0.3.0
+        assertEquals("AfferFree-0.3.0-usb-release.apk", withPre[0].apkName)
+        // Pre-release v0.2.1 picks usb-debug and ignores test-key
+        assertEquals("AfferFree-0.2.1-usb-debug.apk", withPre[1].apkName)
+    }
+
+    @Test
+    fun evaluateAppSupportsFreshInstallWithoutTriggeringUpdateBadge() {
+        val afferFree = AppUpdateEngine.defaultTrackedApps.first { it.packageName == AppCatalog.PKG_AFFERFREE }
+        val rel = ReleaseInfo("v0.3.0", "v0.3.0", "2026-12-20", "- Initial USB release", false, "AfferFree-0.3.0-usb-release.apk", "https://github.com/doudar/AfferFree/releases/download/v0.3.0/AfferFree-0.3.0-usb-release.apk", 850000)
+
+        val status = AppUpdateEngine.evaluateApp(afferFree, "", 0L, listOf(rel), isInstalled = false)
+        assertFalse(status.isInstalled)
+        assertFalse(status.hasUpdate)
+        assertTrue(status.canFreshInstall)
+        assertTrue(status.isActionable)
+        assertEquals("v0.3.0", status.latestRelease?.tagName)
+        assertTrue(AppUpdateEngine.orderForBatchUpgrade(listOf(status)).isEmpty())
+    }
 }

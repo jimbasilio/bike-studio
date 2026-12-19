@@ -84,7 +84,7 @@ class ApkInstaller(
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     fun startSingle(status: AppUpdateStatus) {
-        if (isBusy() || !status.hasUpdate) return
+        if (isBusy() || !status.isActionable) return
         queue.clear()
         queue.addLast(status)
         queueTotal = 1
@@ -219,7 +219,7 @@ class ApkInstaller(
                 activeFile = null
                 activeItem = null
                 queue.clear()
-                emit(InstallProgress.Failed(pkg, displayName, "Update cancelled.", cancelled = true))
+                emit(InstallProgress.Failed(pkg, displayName, "Install cancelled.", cancelled = true))
             }
 
             else -> {

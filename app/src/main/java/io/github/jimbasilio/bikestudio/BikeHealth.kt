@@ -66,6 +66,8 @@ data class BikeHealthReport(
     val openRideBetaInstalled: Boolean,
     val grupettoInstalled: Boolean,
     val grupettoBetaInstalled: Boolean,
+    val afferFreeInstalled: Boolean,
+    val afferFreeVersion: String?,
     val storage: StorageStatus,
 ) {
     val preferredOpenRidePackage: String?
@@ -136,6 +138,8 @@ object BikeHealth {
         val pluginInfo = getAppInfo(pm, AppCatalog.PKG_PELOTON_PLUGIN_UI)
         val pluginDisabled = pluginInfo != null && !pluginInfo.enabled
 
+        val afferFreeVersion = getVersionName(pm, AppCatalog.PKG_AFFERFREE)
+
         return BikeHealthReport(
             guardState = evaluateState(isHome, pelotonInstalled, pelotonDisabled),
             isDefaultHome = isHome,
@@ -147,9 +151,18 @@ object BikeHealth {
             openRideBetaInstalled = isInstalled(pm, AppCatalog.PKG_OPENRIDE_BETA),
             grupettoInstalled = isInstalled(pm, AppCatalog.PKG_GRUPETTO),
             grupettoBetaInstalled = isInstalled(pm, AppCatalog.PKG_GRUPETTO_BETA),
+            afferFreeInstalled = afferFreeVersion != null,
+            afferFreeVersion = afferFreeVersion,
             storage = inspectStorage(prefs),
         )
     }
+
+    private fun getVersionName(pm: PackageManager, pkg: String): String? =
+        try {
+            pm.getPackageInfo(pkg, 0).versionName?.trim().orEmpty()
+        } catch (_: PackageManager.NameNotFoundException) {
+            null
+        }
 
     private fun getAppInfo(pm: PackageManager, pkg: String) =
         try {

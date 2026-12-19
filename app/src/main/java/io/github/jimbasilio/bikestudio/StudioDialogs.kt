@@ -489,6 +489,21 @@ object StudioDialogs {
                 body.addView(
                     statusRow(
                         activity,
+                        "Bike sensor driver",
+                        if (report.afferFreeInstalled) {
+                            val ver = report.afferFreeVersion?.takeIf { it.isNotEmpty() }
+                                ?.let { " ${AppUpdateEngine.formatVersionLabel(it)}" }
+                                ?: ""
+                            "AfferFree$ver"
+                        } else {
+                            "Not installed (available in App Updates)"
+                        },
+                        if (report.afferFreeInstalled) StudioTheme.GREEN else StudioTheme.MUTED,
+                    ),
+                )
+                body.addView(
+                    statusRow(
+                        activity,
                         "Ride setup",
                         when (rideMode) {
                             RideMode.OPENRIDE_ONLY -> "OpenRide built-in stats"

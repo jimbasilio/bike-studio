@@ -234,12 +234,12 @@ class UpdateDialogController(
             )
         }
 
-        // 4. Per-app cards
+        // 4. Per-app cards (Installed first, then Available to Install)
         if (statuses.isEmpty()) {
             bodyContainer.addView(
                 StudioTheme.label(
                     activity,
-                    "No tracked GitHub apps are currently installed.",
+                    "No tracked GitHub apps found.",
                     18f,
                     StudioTheme.MUTED,
                 ),
@@ -247,7 +247,10 @@ class UpdateDialogController(
             return
         }
 
-        for (status in statuses) {
+        val installedList = statuses.filter { it.isInstalled }
+        val availableList = statuses.filter { !it.isInstalled }
+
+        for (status in installedList) {
             bodyContainer.addView(
                 buildAppCard(status, busy, canInstall, progress),
                 LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
@@ -256,10 +259,27 @@ class UpdateDialogController(
             )
         }
 
+        if (availableList.isNotEmpty()) {
+            bodyContainer.addView(
+                StudioTheme.label(activity, "AVAILABLE TO INSTALL", 14f, StudioTheme.CYAN, bold = true).apply {
+                    letterSpacing = 0.14f
+                    setPadding(0, StudioTheme.dp(activity, 8), 0, StudioTheme.dp(activity, 10))
+                },
+            )
+            for (status in availableList) {
+                bodyContainer.addView(
+                    buildAppCard(status, busy, canInstall, progress),
+                    LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                        bottomMargin = StudioTheme.dp(activity, 14)
+                    },
+                )
+            }
+        }
+
         bodyContainer.addView(
             StudioTheme.label(
                 activity,
-                "Updates come directly from each app's official release page. You'll be asked to confirm each update.",
+                "Packages download directly from each app's official GitHub Releases page. Android will ask you to confirm each install.",
                 14f,
                 StudioTheme.MUTED,
             ).apply { setPadding(0, StudioTheme.dp(activity, 6), 0, 0) },
@@ -323,7 +343,7 @@ class UpdateDialogController(
                     addView(
                         StudioTheme.label(
                             activity,
-                            "Tap Update on Android's prompt to finish installing ${progress.displayName} ${progress.version}.",
+                            "Tap Install or Update on Android's prompt to finish ${progress.displayName} ${progress.version}.",
                             17f,
                             StudioTheme.YELLOW,
                             bold = true,
@@ -337,7 +357,7 @@ class UpdateDialogController(
                     addView(
                         StudioTheme.label(
                             activity,
-                            "✓  Updated ${progress.displayName} to ${progress.version}",
+                            "✓  Installed ${progress.displayName} ${progress.version}",
                             17f,
                             StudioTheme.GREEN,
                             bold = true,
@@ -369,7 +389,11 @@ class UpdateDialogController(
         canInstall: Boolean,
         progress: InstallProgress,
     ): LinearLayout {
-        val accentStroke = if (status.hasUpdate) StudioTheme.YELLOW else StudioTheme.CARD_STROKE
+        val accentStroke = when {
+            status.hasUpdate -> StudioTheme.YELLOW
+            status.canFreshInstall -> StudioTheme.CYAN
+            else -> StudioTheme.CARD_STROKE
+        }
         val card = StudioTheme.column(activity).apply {
             background = StudioTheme.surface(
                 activity,
@@ -389,16 +413,27 @@ class UpdateDialogController(
 
         // Top row: Icon + Name/Version + Action button
         val topRow = StudioTheme.row(activity)
-        try {
+        val iconView: View = try {
             val icon = activity.packageManager.getApplicationIcon(status.app.packageName)
-            topRow.addView(
-                ImageView(activity).apply { setImageDrawable(icon) },
-                LinearLayout.LayoutParams(StudioTheme.dp(activity, 44), StudioTheme.dp(activity, 44)).apply {
-                    rightMargin = StudioTheme.dp(activity, 14)
-                },
-            )
+            ImageView(activity).apply { setImageDrawable(icon) }
         } catch (_: Exception) {
+            StudioTheme.label(
+                activity,
+                status.app.displayName.take(1).uppercase(),
+                20f,
+                StudioTheme.CYAN,
+                bold = true,
+            ).apply {
+                gravity = Gravity.CENTER
+                background = StudioTheme.surface(activity, StudioTheme.TOOL_TOP, StudioTheme.TOOL_BOT, StudioTheme.TOOL_STROKE, 12)
+            }
         }
+        topRow.addView(
+            iconView,
+            LinearLayout.LayoutParams(StudioTheme.dp(activity, 44), StudioTheme.dp(activity, 44)).apply {
+                rightMargin = StudioTheme.dp(activity, 14)
+            },
+        )
 
         val infoCol = StudioTheme.column(activity)
         val titleLine = StudioTheme.row(activity)
@@ -410,6 +445,16 @@ class UpdateDialogController(
 
         val installedLabel = AppUpdateEngine.formatVersionLabel(status.installedVersion)
         val (versionText, versionColor) = when {
+            !status.isInstalled && status.canFreshInstall -> {
+                val latest = status.latestRelease!!
+                val preNote = if (latest.prerelease) " (Beta)" else ""
+                val dateNote = if (latest.publishedDate.isNotEmpty()) "  ·  ${latest.publishedDate}" else ""
+                "Not installed  ·  Latest ${AppUpdateEngine.formatVersionLabel(latest.tagName)}$preNote$dateNote" to StudioTheme.CYAN
+            }
+
+            !status.isInstalled && status.error != null -> "Not installed  ·  ${status.error}" to StudioTheme.ORANGE
+            !status.isInstalled -> "Not installed  ·  No stable release yet (try Beta Updates)" to StudioTheme.MUTED
+
             status.hasUpdate -> {
                 val latest = status.latestRelease!!
                 val countNote = if (status.newerReleases.size > 1) {
@@ -422,7 +467,7 @@ class UpdateDialogController(
             }
 
             status.error != null -> "$installedLabel  ·  ${status.error}" to StudioTheme.ORANGE
-            status.latestRelease == null -> "$installedLabel  ·  No published GitHub release yet" to StudioTheme.MUTED
+            status.latestRelease == null -> "$installedLabel  ·  No stable release yet" to StudioTheme.MUTED
             else -> "$installedLabel  ·  Up to date" to StudioTheme.GREEN
         }
         infoCol.addView(
@@ -439,12 +484,18 @@ class UpdateDialogController(
             else -> false
         }
 
-        if (status.hasUpdate) {
-            val btnLabel = if (isThisActive) "Updating…" else "Update"
+        if (status.isActionable) {
+            val btnLabel = when {
+                isThisActive && !status.isInstalled -> "Installing…"
+                isThisActive -> "Updating…"
+                !status.isInstalled -> "Install"
+                else -> "Update"
+            }
+            val activeBg = if (status.hasUpdate) StudioTheme.YELLOW else StudioTheme.CYAN
             val btn = pillButton(
                 activity,
                 btnLabel,
-                if (!busy && canInstall) StudioTheme.YELLOW else StudioTheme.TOOL_TOP,
+                if (!busy && canInstall) activeBg else StudioTheme.TOOL_TOP,
                 if (!busy && canInstall) StudioTheme.INK else StudioTheme.MUTED,
                 enabled = !busy,
             ) {
@@ -463,9 +514,9 @@ class UpdateDialogController(
         } else {
             val badge = StudioTheme.label(
                 activity,
-                if (status.latestRelease != null && status.error == null) "✓  Current" else "—",
+                if (status.isInstalled && status.latestRelease != null && status.error == null) "✓  Current" else "—",
                 15f,
-                if (status.latestRelease != null && status.error == null) StudioTheme.GREEN else StudioTheme.MUTED,
+                if (status.isInstalled && status.latestRelease != null && status.error == null) StudioTheme.GREEN else StudioTheme.MUTED,
                 bold = true,
             ).apply {
                 setPadding(StudioTheme.dp(activity, 14), 0, StudioTheme.dp(activity, 6), 0)

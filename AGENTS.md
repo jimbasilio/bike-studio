@@ -24,13 +24,14 @@ Run `adb devices`.
 ```bash
 ./scripts/bikestudio-ctl [-s <serial>] --json doctor
 ```
-Check `model`, `android_api` (Bike Gen 2 / Bike+ are typically API 28–30), `data_free_mb`, `default_home`, `guard_state`, `openride_installed`, and `grupetto_installed`. Keep at least ~400 MB free on `/data` (Peloton tablets have a small ~4 GB `/data` partition) — advise the user before installing multiple large commercial streaming APKs.
+Check `model`, `android_api` (Bike Gen 2 / Bike+ are typically API 28–30), `data_free_mb`, `default_home`, `guard_state`, `openride_installed`, `grupetto_installed`, and `afferfree_installed`. Keep at least ~400 MB free on `/data` (Peloton tablets have a small ~4 GB `/data` partition) — advise the user before installing multiple large commercial streaming APKs.
 
 ### 3. Ask the User What They Want Installed
 Before downloading or installing third-party APKs, confirm with the user:
-1. **Ride apps:**
+1. **Ride apps & sensor driver:**
    - **OpenRide** (recommended for free coached classes): latest release APK from `https://github.com/digitalducktape/OpenRide/releases`
    - **Grupetto** (recommended for floating HUD over Netflix/YouTube + Bluetooth/ANT+ broadcast to watches/Zwift): latest release APK from `https://github.com/doudar/grupetto/releases`
+   - **AfferFree** (open-source USB bike sensor driver for newer firmware): latest USB Host APK (`*-usb*.apk`, never `*-test-key.apk`) from `https://github.com/doudar/AfferFree/releases` (also installable directly on the bike from Bike Studio's **Updates** screen)
 2. **Ride Mode preference:** `OpenRide + Grupetto` (recommended) vs `OpenRide Only (Simple)`.
 3. **Optional streaming & music apps:** Netflix is often already pre-installed by Peloton (do not reinstall it); **SmartTube**, **Prime Video**, and **Spotify** work well without Google Play Services (official Google apps like YouTube Music require Play Services and won't sign in natively). Only install official/user-requested APKs; never guess sketchy APK mirrors.
 
@@ -62,7 +63,7 @@ On stock firmware, `com.peloton.activity` listens for idle screen-off events (~3
 Tell the user clearly:
 - Press the Home button to confirm Bike Studio opens with a green **All set** pill at the top.
 - If they installed both OpenRide and Grupetto, advise turning off OpenRide's floating stats inside OpenRide Settings so they don't see duplicate metrics.
-- Mention that future updates for OpenRide, Grupetto, and Bike Studio can be reviewed and installed right from the bike via the **Updates** button (after a one-time "Allow from this source" toggle in Android Settings).
+- Mention that future updates (and 1-tap installs for missing core apps) for OpenRide, Grupetto, AfferFree, and Bike Studio can be managed right from the bike via the **Updates** button (after a one-time "Allow from this source" toggle in Android Settings).
 - Remind them they can switch back to the original Peloton Home screen anytime right on the bike (**Restore Peloton** button) or via `./scripts/bikestudio-ctl restore`.
 
 ---

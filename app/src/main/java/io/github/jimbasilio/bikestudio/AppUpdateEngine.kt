@@ -14,6 +14,7 @@ data class TrackedApp(
     val displayName: String,
     val repo: String,
     val assetRegex: Regex,
+    val prereleaseAssetRegex: Regex? = null,
     val isSelf: Boolean = false,
 )
 
@@ -35,11 +36,20 @@ data class AppUpdateStatus(
     val latestRelease: ReleaseInfo?,
     val newerReleases: List<ReleaseInfo>,
     val error: String? = null,
+    val isInstalled: Boolean = true,
 ) {
     val hasUpdate: Boolean
-        get() = latestRelease != null &&
+        get() = isInstalled &&
+            latestRelease != null &&
             newerReleases.isNotEmpty() &&
             latestRelease.apkDownloadUrl != null
+
+    val canFreshInstall: Boolean
+        get() = !isInstalled &&
+            latestRelease?.apkDownloadUrl != null
+
+    val isActionable: Boolean
+        get() = hasUpdate || canFreshInstall
 }
 
 object AppUpdateEngine {
@@ -58,6 +68,13 @@ object AppUpdateEngine {
             displayName = "Grupetto",
             repo = "doudar/grupetto",
             assetRegex = Regex("^grupetto-.*\\.apk$", RegexOption.IGNORE_CASE),
+        ),
+        TrackedApp(
+            packageName = AppCatalog.PKG_AFFERFREE,
+            displayName = "AfferFree",
+            repo = "doudar/AfferFree",
+            assetRegex = Regex("^AfferFree-.*-usb(?:-release|-signed)?\\.apk$", RegexOption.IGNORE_CASE),
+            prereleaseAssetRegex = Regex("^AfferFree-.*-usb(?:-release|-signed|-debug)?\\.apk$", RegexOption.IGNORE_CASE),
         ),
         TrackedApp(
             packageName = "io.github.jimbasilio.bikestudio",
@@ -115,6 +132,7 @@ object AppUpdateEngine {
         json: String,
         assetRegex: Regex,
         includePrereleases: Boolean = false,
+        prereleaseAssetRegex: Regex? = null,
     ): List<ReleaseInfo> {
         val array = JSONArray(json)
         val out = mutableListOf<ReleaseInfo>()
@@ -136,15 +154,22 @@ object AppUpdateEngine {
             var matchedSize = 0L
             val assets = obj.optJSONArray("assets")
             if (assets != null) {
-                for (a in 0 until assets.length()) {
-                    val asset = assets.optJSONObject(a) ?: continue
-                    val fileName = asset.optString("name", "").trim()
-                    val url = asset.optString("browser_download_url", "").trim()
-                    if (assetRegex.matches(fileName) && isAllowedDownloadUrl(url)) {
-                        matchedName = fileName
-                        matchedUrl = url
-                        matchedSize = asset.optLong("size", 0L)
-                        break
+                val patterns = if (includePrereleases && prereleaseAssetRegex != null) {
+                    listOf(assetRegex, prereleaseAssetRegex)
+                } else {
+                    listOf(assetRegex)
+                }
+                outer@ for (pattern in patterns) {
+                    for (a in 0 until assets.length()) {
+                        val asset = assets.optJSONObject(a) ?: continue
+                        val fileName = asset.optString("name", "").trim()
+                        val url = asset.optString("browser_download_url", "").trim()
+                        if (pattern.matches(fileName) && isAllowedDownloadUrl(url)) {
+                            matchedName = fileName
+                            matchedUrl = url
+                            matchedSize = asset.optLong("size", 0L)
+                            break@outer
+                        }
                     }
                 }
             }
@@ -170,17 +195,23 @@ object AppUpdateEngine {
         installedVersion: String,
         installedVersionCode: Long,
         releases: List<ReleaseInfo>,
+        isInstalled: Boolean = true,
     ): AppUpdateStatus {
         val installable = releases.filter { it.apkDownloadUrl != null && parseVersionParts(it.tagName) != null }
         val sorted = installable.sortedWith { a, b -> compareVersions(b.tagName, a.tagName) }
         val latest = sorted.firstOrNull()
-        val newer = sorted.filter { compareVersions(it.tagName, installedVersion) > 0 }
+        val newer = if (isInstalled) {
+            sorted.filter { compareVersions(it.tagName, installedVersion) > 0 }
+        } else {
+            emptyList()
+        }
         return AppUpdateStatus(
             app = app,
             installedVersion = installedVersion,
             installedVersionCode = installedVersionCode,
             latestRelease = latest,
             newerReleases = newer,
+            isInstalled = isInstalled,
         )
     }
 
@@ -262,13 +293,15 @@ object AppUpdateEngine {
             val pkgInfo = try {
                 pm.getPackageInfo(app.packageName, 0)
             } catch (_: PackageManager.NameNotFoundException) {
-                continue
+                null
             } catch (_: Exception) {
-                continue
+                null
             }
+            if (pkgInfo == null && app.isSelf) continue
 
-            val installedVersion = pkgInfo.versionName?.trim().orEmpty().ifEmpty { "0.0.0" }
-            val installedCode = pkgInfo.longVersionCode
+            val isInstalled = pkgInfo != null
+            val installedVersion = pkgInfo?.versionName?.trim().orEmpty().ifEmpty { if (isInstalled) "0.0.0" else "" }
+            val installedCode = pkgInfo?.longVersionCode ?: 0L
 
             val fetch = fetchReleasesJson(app.repo, prefs)
             if (fetch.error != null) {
@@ -276,11 +309,11 @@ object AppUpdateEngine {
                 val cached = prefs.cachedReleasesJson(app.repo)
                 if (cached != null) {
                     val releases = try {
-                        parseReleasesJson(cached, app.assetRegex, includePre)
+                        parseReleasesJson(cached, app.assetRegex, includePre, app.prereleaseAssetRegex)
                     } catch (_: Exception) {
                         emptyList()
                     }
-                    results.add(evaluateApp(app, installedVersion, installedCode, releases).copy(error = fetch.error))
+                    results.add(evaluateApp(app, installedVersion, installedCode, releases, isInstalled).copy(error = fetch.error))
                 } else {
                     results.add(
                         AppUpdateStatus(
@@ -290,12 +323,13 @@ object AppUpdateEngine {
                             latestRelease = null,
                             newerReleases = emptyList(),
                             error = fetch.error,
+                            isInstalled = isInstalled,
                         ),
                     )
                 }
             } else {
                 val releases = try {
-                    parseReleasesJson(fetch.json ?: "[]", app.assetRegex, includePre)
+                    parseReleasesJson(fetch.json ?: "[]", app.assetRegex, includePre, app.prereleaseAssetRegex)
                 } catch (ex: Exception) {
                     results.add(
                         AppUpdateStatus(
@@ -305,20 +339,17 @@ object AppUpdateEngine {
                             latestRelease = null,
                             newerReleases = emptyList(),
                             error = "Could not read release list",
+                            isInstalled = isInstalled,
                         ),
                     )
                     continue
                 }
-                results.add(evaluateApp(app, installedVersion, installedCode, releases))
+                results.add(evaluateApp(app, installedVersion, installedCode, releases, isInstalled))
             }
         }
 
         prefs.lastUpdateCheckMs = System.currentTimeMillis()
-        return results.sortedWith(
-            compareByDescending<AppUpdateStatus> { it.hasUpdate }
-                .thenBy { if (it.app.isSelf) 1 else 0 }
-                .thenBy { it.app.displayName.lowercase() },
-        )
+        return sortStatuses(results)
     }
 
     /**
@@ -336,28 +367,35 @@ object AppUpdateEngine {
             val pkgInfo = try {
                 pm.getPackageInfo(app.packageName, 0)
             } catch (_: Exception) {
-                continue
+                null
             }
-            val installedVersion = pkgInfo.versionName?.trim().orEmpty().ifEmpty { "0.0.0" }
-            val installedCode = pkgInfo.longVersionCode
+            if (pkgInfo == null && app.isSelf) continue
+
+            val isInstalled = pkgInfo != null
+            val installedVersion = pkgInfo?.versionName?.trim().orEmpty().ifEmpty { if (isInstalled) "0.0.0" else "" }
+            val installedCode = pkgInfo?.longVersionCode ?: 0L
             val cached = prefs.cachedReleasesJson(app.repo)
             val releases = if (cached != null) {
                 try {
-                    parseReleasesJson(cached, app.assetRegex, includePre)
+                    parseReleasesJson(cached, app.assetRegex, includePre, app.prereleaseAssetRegex)
                 } catch (_: Exception) {
                     emptyList()
                 }
             } else {
                 emptyList()
             }
-            results.add(evaluateApp(app, installedVersion, installedCode, releases))
+            results.add(evaluateApp(app, installedVersion, installedCode, releases, isInstalled))
         }
-        return results.sortedWith(
-            compareByDescending<AppUpdateStatus> { it.hasUpdate }
+        return sortStatuses(results)
+    }
+
+    private fun sortStatuses(statuses: List<AppUpdateStatus>): List<AppUpdateStatus> =
+        statuses.sortedWith(
+            compareByDescending<AppUpdateStatus> { it.isInstalled }
+                .thenByDescending { it.hasUpdate }
                 .thenBy { if (it.app.isSelf) 1 else 0 }
                 .thenBy { it.app.displayName.lowercase() },
         )
-    }
 
     private data class FetchResult(val json: String? = null, val error: String? = null)
 
