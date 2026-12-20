@@ -8,10 +8,10 @@ When using a Peloton tablet with third-party riding apps, standard Android launc
 
 **Bike Studio** provides a clean, dedicated home screen tailored for the bike's display:
 - **Reversible, non-root setup:** no rooting, no permanent changes, and no factory reset needed to go back. You can return to stock Peloton right on the bike in two steps.
-- **Built around open-source riding apps:** launches [OpenRide](https://github.com/digitalducktape/OpenRide) for coached classes and pairs cleanly with [Grupetto](https://github.com/doudar/grupetto) for a live floating metrics bar and Bluetooth/ANT+ broadcast (Zwift, Garmin, Wahoo, smartwatches).
+- **Built around open-source riding apps:** launches [OpenRide](https://github.com/digitalducktape/OpenRide) for coached classes, ride history, and a floating metrics card over other apps, and pairs cleanly with [Grupetto](https://github.com/doudar/grupetto) for live overlay metrics and Bluetooth FTMS / ANT+ / DirCon broadcast (Zwift, Garmin, Wahoo, smartwatches).
 - **Adaptive Home & Primary Hero:** automatically discovers installed streaming, music, and training apps (including Android TV apps), adapts the left Hero card automatically (`OpenRide` → `Grupetto` → your ride app, or pin any app via **Customize → Change primary app**), and starts with a clean 2×2 shelf that expands up to 5 favorites using the in-place **Customize** grid editor.
-- **Bike Status & Restore Peloton:** checks whether Bike Studio is the default Home screen, monitors `/data` storage headroom (with a top-bar alert if space runs low), and includes a guided two-step flow to restore the original Peloton Home screen anytime.
-- **In-app Updates, Installs & Changelogs:** checks official GitHub Releases for core ride apps (**OpenRide**, **Grupetto**, **AfferFree**, and **Bike Studio**), shows combined release notes across every version you're behind, and lets you install missing core apps or update installed ones right from the bike—no computer needed after initial setup.
+- **Bike Status, Setup Check & Restore Peloton:** checks whether Bike Studio is the default Home screen, runs read-only **Setup Check** diagnostics (sensor driver overlap, Android version compatibility, `/data` storage headroom) with **Ride Setup** quick guides, and includes a guided two-step flow to restore the original Peloton Home screen anytime.
+- **In-app Updates, Installs & Changelogs:** checks official GitHub Releases for core ride apps (**OpenRide**, **Grupetto**, **AfferFree**, and **Bike Studio**), verifies APK signing certificates before installing updates, shows combined release notes across every version you're behind, and lets you install or update core apps right from the bike with no computer needed after initial setup.
 
 <details>
 <summary>More screenshots (App Updates, Bike Status &amp; Customize Home)</summary>
@@ -33,8 +33,8 @@ You only need a **USB cable** (USB-C for Bike+, Micro-USB for Gen 2 Bike) and a 
 | App | What it does | Link |
 |---|---|---|
 | **Bike Studio** *(this repo)* | The landscape home screen, app shelf, Bike Status, in-app updates, and Restore Peloton wizard | [Latest Release](https://github.com/jimbasilio/bike-studio/releases/latest) |
-| **OpenRide** | Free coached cycling classes (YouTube) and ride tracking directly on the bike | [digitalducktape/OpenRide](https://github.com/digitalducktape/OpenRide) |
-| **Grupetto** *(recommended)* | Floating live power/cadence/resistance/HR bar over any app + Bluetooth/ANT+ bridge for Zwift, bike computers, or watches | [doudar/grupetto](https://github.com/doudar/grupetto) |
+| **OpenRide** | Free coached cycling classes (YouTube), ride tracking/history, and a floating metrics card while watching other apps | [digitalducktape/OpenRide](https://github.com/digitalducktape/OpenRide) |
+| **Grupetto** *(recommended)* | Live floating metrics bar over any app + Bluetooth FTMS / ANT+ / DirCon broadcast for Zwift, bike computers, or smartwatches | [doudar/grupetto](https://github.com/doudar/grupetto) |
 | **AfferFree** *(sensor driver)* | Open-source USB bike sensor driver so OpenRide and Grupetto can read cadence, resistance, and power directly on newer firmware | [doudar/AfferFree](https://github.com/doudar/AfferFree) |
 | **OpenPelo** *(optional)* | Point-and-click desktop installer for Mac/Windows if you don't want to touch a terminal | [doudar/Openpelo](https://github.com/doudar/Openpelo) |
 
