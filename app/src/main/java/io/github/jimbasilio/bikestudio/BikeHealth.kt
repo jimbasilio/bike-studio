@@ -3,9 +3,55 @@ package io.github.jimbasilio.bikestudio
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Environment
 import android.os.StatFs
 import java.util.Locale
+
+enum class DiagnosticSeverity(val accent: Int) {
+    OK(StudioTheme.GREEN),
+    WARNING(StudioTheme.YELLOW),
+    ACTION(StudioTheme.RED),
+}
+
+enum class DiagnosticAction {
+    OPEN_HOME_SETTINGS,
+    OPEN_AFFERFREE_INFO,
+    OPEN_STORAGE_SETTINGS,
+    OPEN_UPDATES,
+}
+
+data class SetupCheckItem(
+    val id: String,
+    val severity: DiagnosticSeverity,
+    val title: String,
+    val detail: String,
+    val actionLabel: String? = null,
+    val action: DiagnosticAction? = null,
+)
+
+enum class RiderGoal(val title: String, val tagline: String) {
+    COACHED_CLASSES(
+        title = "Classes",
+        tagline = "Free coached cycling classes",
+    ),
+    WATCH_AND_STATS(
+        title = "Shows + Stats",
+        tagline = "Live stats over Netflix or YouTube",
+    ),
+    WATCH_OR_ZWIFT(
+        title = "Watch / Zwift",
+        tagline = "Send bike stats to your watch or Zwift",
+    ),
+}
+
+data class GoalReadiness(
+    val goal: RiderGoal,
+    val ready: Boolean,
+    val unsupported: Boolean,
+    val statusLabel: String,
+    val missingAppName: String? = null,
+)
 
 enum class StorageLevel(val label: String, val accent: Int) {
     HEALTHY("Healthy", StudioTheme.GREEN),
@@ -115,6 +161,153 @@ object BikeHealth {
     const val STORAGE_CRITICAL_MB = 400L
     const val STORAGE_LOW_MB = 450L
     const val STORAGE_RECOVERY_MB = 500L
+
+    /**
+     * Pure read-only Setup Check. Never mutates apps or settings; separates diagnosis
+     * from explicit user-authorized actions.
+     */
+    fun checkSetup(
+        report: BikeHealthReport,
+        apiLevel: Int = Build.VERSION.SDK_INT,
+    ): List<SetupCheckItem> {
+        val findings = mutableListOf<SetupCheckItem>()
+
+        if (!report.isDefaultHome) {
+            findings.add(
+                SetupCheckItem(
+                    id = "default_home",
+                    severity = DiagnosticSeverity.ACTION,
+                    title = "Peloton Home is back",
+                    detail = "Set Bike Studio as your home screen again.",
+                    actionLabel = "Set as Home  →",
+                    action = DiagnosticAction.OPEN_HOME_SETTINGS,
+                ),
+            )
+        } else if (report.pelotonActivityInstalled && !report.pelotonActivityDisabled) {
+            findings.add(
+                SetupCheckItem(
+                    id = "peloton_wake",
+                    severity = DiagnosticSeverity.WARNING,
+                    title = "Peloton sign-in may reappear",
+                    detail = "Turn off the Peloton sign-in app so it stays hidden after sleep.",
+                ),
+            )
+        }
+
+        val hasOpenRide = report.openRideInstalled || report.openRideBetaInstalled
+        val hasGrupetto = report.grupettoInstalled || report.grupettoBetaInstalled
+        val openRideVer = report.openRideVersion ?: report.openRideBetaVersion
+        val openRideNeedsBridgeWithGrupetto = hasOpenRide &&
+            hasGrupetto &&
+            (openRideVer.isNullOrBlank() || AppUpdateEngine.compareVersions(openRideVer, "1.5.1") < 0)
+
+        if (hasOpenRide && hasGrupetto && report.afferFreeInstalled) {
+            findings.add(
+                SetupCheckItem(
+                    id = "sensor_sharing_ready",
+                    severity = DiagnosticSeverity.OK,
+                    title = "Shared bike sensors ready",
+                    detail = "If your numbers drop out, restart both riding apps.",
+                ),
+            )
+        } else if (openRideNeedsBridgeWithGrupetto && !report.afferFreeInstalled) {
+            findings.add(
+                SetupCheckItem(
+                    id = "sensor_sharing_needed",
+                    severity = DiagnosticSeverity.WARNING,
+                    title = "Sharing the bike sensor",
+                    detail = "Stats dropping out? Install AfferFree so OpenRide and Grupetto share sensors.",
+                    actionLabel = "Open App Updates",
+                    action = DiagnosticAction.OPEN_UPDATES,
+                ),
+            )
+        }
+
+        if (!hasOpenRide && !hasGrupetto) {
+            findings.add(
+                SetupCheckItem(
+                    id = "no_riding_app",
+                    severity = DiagnosticSeverity.ACTION,
+                    title = "Add a riding app",
+                    detail = "Open App Updates to install OpenRide or Grupetto.",
+                    actionLabel = "Open App Updates",
+                    action = DiagnosticAction.OPEN_UPDATES,
+                ),
+            )
+        }
+
+        if (apiLevel < 29 && !hasOpenRide) {
+            findings.add(
+                SetupCheckItem(
+                    id = "legacy_android_openride",
+                    severity = DiagnosticSeverity.OK,
+                    title = "Older Android tablet",
+                    detail = "This tablet runs Android ${androidVersionLabel(apiLevel)} — Grupetto works great here.",
+                ),
+            )
+        }
+
+        if (report.storage.level == StorageLevel.CRITICAL || report.storage.level == StorageLevel.LOW) {
+            findings.add(
+                SetupCheckItem(
+                    id = "low_storage",
+                    severity = if (report.storage.level == StorageLevel.CRITICAL) DiagnosticSeverity.ACTION else DiagnosticSeverity.WARNING,
+                    title = "Low storage (${report.storage.formattedFree()})",
+                    detail = "Remove unused apps to free up space for updates.",
+                    actionLabel = "Open Storage",
+                    action = DiagnosticAction.OPEN_STORAGE_SETTINGS,
+                ),
+            )
+        }
+
+        if (findings.isEmpty()) {
+            findings.add(
+                SetupCheckItem(
+                    id = "setup_clean",
+                    severity = DiagnosticSeverity.OK,
+                    title = "You're good to go",
+                    detail = "Your riding setup looks good.",
+                ),
+            )
+        }
+        return findings
+    }
+
+    fun evaluateGoal(
+        goal: RiderGoal,
+        report: BikeHealthReport,
+        apiLevel: Int = Build.VERSION.SDK_INT,
+    ): GoalReadiness {
+        val hasOpenRide = report.openRideInstalled || report.openRideBetaInstalled
+        val hasGrupetto = report.grupettoInstalled || report.grupettoBetaInstalled
+        return when (goal) {
+            RiderGoal.COACHED_CLASSES -> when {
+                hasOpenRide -> GoalReadiness(goal, ready = true, unsupported = false, statusLabel = "Ready for classes")
+                apiLevel < 29 -> GoalReadiness(goal, ready = false, unsupported = true, statusLabel = "Needs Android 10+")
+                else -> GoalReadiness(goal, ready = false, unsupported = false, statusLabel = "Install OpenRide", missingAppName = "OpenRide")
+            }
+            RiderGoal.WATCH_AND_STATS -> if (hasGrupetto) {
+                GoalReadiness(goal, ready = true, unsupported = false, statusLabel = "Ready to watch and ride")
+            } else {
+                GoalReadiness(goal, ready = false, unsupported = false, statusLabel = "Install Grupetto", missingAppName = "Grupetto")
+            }
+            RiderGoal.WATCH_OR_ZWIFT -> if (hasGrupetto) {
+                GoalReadiness(goal, ready = true, unsupported = false, statusLabel = "Ready to connect")
+            } else {
+                GoalReadiness(goal, ready = false, unsupported = false, statusLabel = "Install Grupetto", missingAppName = "Grupetto")
+            }
+        }
+    }
+
+    private fun androidVersionLabel(apiLevel: Int): String = when {
+        apiLevel >= 33 -> "13+"
+        apiLevel == 31 || apiLevel == 32 -> "12"
+        apiLevel == 30 -> "11"
+        apiLevel == 29 -> "10"
+        apiLevel == 28 -> "9"
+        apiLevel >= 26 -> "8"
+        else -> "7"
+    }
 
     fun evaluateStorage(freeMb: Long, wasLow: Boolean): Pair<StorageLevel, Boolean> {
         return when {

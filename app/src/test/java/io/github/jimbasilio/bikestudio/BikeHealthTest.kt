@@ -1,6 +1,8 @@
 package io.github.jimbasilio.bikestudio
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BikeHealthTest {
@@ -77,5 +79,98 @@ class BikeHealthTest {
         // If Beta was selected but later uninstalled, fall back to Standard cleanly
         val stdOnly = base.copy(openRideBetaInstalled = false, openRideBetaVersion = null)
         assertEquals(AppCatalog.PKG_OPENRIDE to OpenRideVariant.STANDARD, stdOnly.resolvedOpenRide(OpenRideVariant.BETA))
+    }
+
+    @Test
+    fun `setup check marks dual-app setup with AfferFree green and flags missing AfferFree on OpenRide 1_5_0`() {
+        val withAfferFree = BikeHealthReport(
+            guardState = GuardState.PROTECTED,
+            isDefaultHome = true,
+            currentHomePackage = "io.github.jimbasilio.bikestudio",
+            pelotonActivityInstalled = true,
+            pelotonActivityDisabled = true,
+            pelotonPluginDisabled = false,
+            openRideInstalled = true,
+            openRideVersion = "1.5.0-real",
+            openRideBetaInstalled = false,
+            openRideBetaVersion = null,
+            grupettoInstalled = true,
+            grupettoBetaInstalled = false,
+            afferFreeInstalled = true,
+            afferFreeVersion = "0.3.0",
+            storage = StorageStatus(920, 4096, StorageLevel.HEALTHY),
+        )
+        val findingsWith = BikeHealth.checkSetup(withAfferFree, apiLevel = 29)
+        assertEquals(listOf("sensor_sharing_ready"), findingsWith.map { it.id })
+        assertEquals(DiagnosticSeverity.OK, findingsWith.single().severity)
+
+        val withoutAfferFree = withAfferFree.copy(afferFreeInstalled = false, afferFreeVersion = null)
+        val findingsWithout = BikeHealth.checkSetup(withoutAfferFree, apiLevel = 29)
+        val sharing = findingsWithout.firstOrNull { it.id == "sensor_sharing_needed" }
+        assertTrue("Expected sensor_sharing_needed warning on OpenRide 1.5.0 + Grupetto without AfferFree", sharing != null)
+        assertEquals(DiagnosticSeverity.WARNING, sharing?.severity)
+        assertEquals(DiagnosticAction.OPEN_UPDATES, sharing?.action)
+
+        // Once OpenRide 1.5.1+ ships multi-provider discovery, dual-app without AfferFree is clean
+        val openRide151 = withoutAfferFree.copy(openRideVersion = "1.5.1-real")
+        assertEquals(listOf("setup_clean"), BikeHealth.checkSetup(openRide151, apiLevel = 29).map { it.id })
+    }
+
+    @Test
+    fun `setup check reports clean for single-app OpenRide without standalone AfferFree`() {
+        val report = BikeHealthReport(
+            guardState = GuardState.PROTECTED,
+            isDefaultHome = true,
+            currentHomePackage = "io.github.jimbasilio.bikestudio",
+            pelotonActivityInstalled = true,
+            pelotonActivityDisabled = true,
+            pelotonPluginDisabled = false,
+            openRideInstalled = true,
+            openRideVersion = "1.5.0-real",
+            openRideBetaInstalled = false,
+            openRideBetaVersion = null,
+            grupettoInstalled = false,
+            grupettoBetaInstalled = false,
+            afferFreeInstalled = false,
+            afferFreeVersion = null,
+            storage = StorageStatus(920, 4096, StorageLevel.HEALTHY),
+        )
+        val findings = BikeHealth.checkSetup(report, apiLevel = 29)
+        assertEquals(listOf("setup_clean"), findings.map { it.id })
+    }
+
+    @Test
+    fun `goal readiness marks Coached Classes unsupported on Android 7 and Grupetto goals ready`() {
+        val report = BikeHealthReport(
+            guardState = GuardState.PROTECTED,
+            isDefaultHome = true,
+            currentHomePackage = "io.github.jimbasilio.bikestudio",
+            pelotonActivityInstalled = true,
+            pelotonActivityDisabled = true,
+            pelotonPluginDisabled = false,
+            openRideInstalled = false,
+            openRideVersion = null,
+            openRideBetaInstalled = false,
+            openRideBetaVersion = null,
+            grupettoInstalled = true,
+            grupettoBetaInstalled = false,
+            afferFreeInstalled = false,
+            afferFreeVersion = null,
+            storage = StorageStatus(920, 4096, StorageLevel.HEALTHY),
+        )
+        val classesGoal = BikeHealth.evaluateGoal(RiderGoal.COACHED_CLASSES, report, apiLevel = 24)
+        assertFalse(classesGoal.ready)
+        assertTrue(classesGoal.unsupported)
+
+        val watchGoal = BikeHealth.evaluateGoal(RiderGoal.WATCH_OR_ZWIFT, report, apiLevel = 24)
+        assertTrue(watchGoal.ready)
+    }
+
+    @Test
+    fun `apk signature continuity check rejects mismatched certs and accepts matching or rotation history`() {
+        assertTrue(ApkInstaller.signaturesMatch(setOf("aaa"), setOf("aaa")))
+        assertTrue(ApkInstaller.signaturesMatch(setOf("aaa"), setOf("bbb", "aaa")))
+        assertFalse(ApkInstaller.signaturesMatch(setOf("aaa"), setOf("bbb")))
+        assertTrue(ApkInstaller.signaturesMatch(emptySet(), setOf("bbb")))
     }
 }

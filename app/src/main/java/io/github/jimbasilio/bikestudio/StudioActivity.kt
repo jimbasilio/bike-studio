@@ -1615,6 +1615,8 @@ class StudioActivity : Activity() {
                     openIntent(Intent(Settings.ACTION_SETTINGS), "Storage Settings")
                 }
             },
+            onOpenAfferFreeInfo = { openAppInfo(AppCatalog.PKG_AFFERFREE, "AfferFree") },
+            onOpenUpdates = { openUpdatesDialog() },
         )
     }
 

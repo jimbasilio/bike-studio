@@ -173,6 +173,8 @@ object StudioDialogs {
         onOpenGrupetto: () -> Unit,
         onOpenSystemSettings: () -> Unit,
         onOpenStorageSettings: () -> Unit,
+        onOpenAfferFreeInfo: () -> Unit = {},
+        onOpenUpdates: () -> Unit = {},
     ) {
         val title = if (focusReturnToStock) "Restore Peloton" else "Bike Status"
         val subtitle = if (focusReturnToStock) {
@@ -323,6 +325,126 @@ object StudioDialogs {
                     LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(activity, 50)),
                 )
                 body.addView(quickTools)
+
+                // Setup Check: read-only compatibility & sensor checks with plain-English copy
+                body.addView(sectionHeading(activity, "SETUP CHECK"))
+                val findings = BikeHealth.checkSetup(report)
+                for (finding in findings) {
+                    val fCard = StudioTheme.row(activity).apply {
+                        background = StudioTheme.surface(
+                            activity,
+                            StudioTheme.CARD_TOP,
+                            StudioTheme.CARD_BOT,
+                            if (finding.severity == DiagnosticSeverity.OK) StudioTheme.CARD_STROKE else finding.severity.accent,
+                            18,
+                            strokeDp = if (finding.severity == DiagnosticSeverity.OK) 1 else 2,
+                        )
+                        setPadding(
+                            StudioTheme.dp(activity, 20),
+                            StudioTheme.dp(activity, 14),
+                            StudioTheme.dp(activity, 20),
+                            StudioTheme.dp(activity, 14),
+                        )
+                    }
+                    val fText = StudioTheme.column(activity)
+                    fText.addView(
+                        StudioTheme.label(activity, "●  ${finding.title}", 17f, finding.severity.accent, bold = true),
+                    )
+                    fText.addView(
+                        StudioTheme.label(activity, finding.detail, 14f, StudioTheme.SUBTITLE).apply {
+                            setPadding(0, StudioTheme.dp(activity, 4), 0, 0)
+                        },
+                    )
+                    fCard.addView(fText, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                    if (finding.actionLabel != null && finding.action != null) {
+                        val actionBtn = primaryActionButton(
+                            activity,
+                            finding.actionLabel,
+                            if (finding.severity == DiagnosticSeverity.ACTION) StudioTheme.YELLOW else StudioTheme.TOOL_TOP,
+                            if (finding.severity == DiagnosticSeverity.ACTION) StudioTheme.INK else StudioTheme.WHITE,
+                        ) {
+                            dialog.dismiss()
+                            when (finding.action) {
+                                DiagnosticAction.OPEN_HOME_SETTINGS -> onOpenHomeSettings()
+                                DiagnosticAction.OPEN_AFFERFREE_INFO -> onOpenAfferFreeInfo()
+                                DiagnosticAction.OPEN_STORAGE_SETTINGS -> onOpenStorageSettings()
+                                DiagnosticAction.OPEN_UPDATES -> onOpenUpdates()
+                            }
+                        }
+                        fCard.addView(
+                            actionBtn,
+                            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(activity, 46)).apply {
+                                leftMargin = StudioTheme.dp(activity, 14)
+                            },
+                        )
+                    }
+                    body.addView(
+                        fCard,
+                        LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                            bottomMargin = StudioTheme.dp(activity, 10)
+                        },
+                    )
+                }
+
+                // Goal-based Ride Setup cards
+                body.addView(
+                    sectionHeading(activity, "RIDE SETUP").apply {
+                        setPadding(0, StudioTheme.dp(activity, 10), 0, StudioTheme.dp(activity, 10))
+                    },
+                )
+                val goalsRow = StudioTheme.row(activity).apply {
+                    gravity = Gravity.FILL_VERTICAL
+                }
+                val goals = RiderGoal.values()
+                goals.forEachIndexed { idx, goal ->
+                    val readiness = BikeHealth.evaluateGoal(goal, report)
+                    val gCard = StudioTheme.column(activity).apply {
+                        background = StudioTheme.surface(
+                            activity,
+                            StudioTheme.TOOL_TOP,
+                            StudioTheme.TOOL_BOT,
+                            if (readiness.ready) StudioTheme.GREEN else StudioTheme.TOOL_STROKE,
+                            16,
+                        )
+                        setPadding(
+                            StudioTheme.dp(activity, 16),
+                            StudioTheme.dp(activity, 14),
+                            StudioTheme.dp(activity, 16),
+                            StudioTheme.dp(activity, 14),
+                        )
+                    }
+                    gCard.addView(StudioTheme.label(activity, goal.title, 16f, StudioTheme.WHITE, bold = true))
+                    gCard.addView(
+                        StudioTheme.label(activity, goal.tagline, 13f, StudioTheme.MUTED).apply {
+                            setPadding(0, StudioTheme.dp(activity, 3), 0, StudioTheme.dp(activity, 8))
+                        },
+                    )
+                    val badgeColor = when {
+                        readiness.ready -> StudioTheme.GREEN
+                        readiness.unsupported -> StudioTheme.MUTED
+                        else -> StudioTheme.CYAN
+                    }
+                    val prefix = if (readiness.ready) "✓  " else if (readiness.unsupported) "•  " else "→  "
+                    gCard.addView(StudioTheme.label(activity, "$prefix${readiness.statusLabel}", 13f, badgeColor, bold = true))
+                    if (!readiness.ready && !readiness.unsupported) {
+                        StudioTheme.bindTouch(activity, gCard, 16) {
+                            dialog.dismiss()
+                            onOpenUpdates()
+                        }
+                    }
+                    goalsRow.addView(
+                        gCard,
+                        LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                            if (idx > 0) leftMargin = StudioTheme.dp(activity, 10)
+                        },
+                    )
+                }
+                body.addView(
+                    goalsRow,
+                    LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                        bottomMargin = StudioTheme.dp(activity, 16)
+                    },
+                )
 
                 // Always-visible color-coded Storage section
                 body.addView(sectionHeading(activity, "STORAGE"))
