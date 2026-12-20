@@ -12,7 +12,9 @@ This guide lets an AI agent (Claude Code, Antigravity, Codex, Cursor, etc.) safe
 
 ## Step-by-Step Setup Playbook
 
-### 1. Verify ADB Connection
+### 1. Verify ADB & Connection
+First check that `adb` is installed (`command -v adb`). If it is missing, offer to install `android-platform-tools` for the user's OS (`brew install android-platform-tools` on macOS, `winget install Google.PlatformTools` on Windows, or `sudo apt install adb` on Ubuntu/Debian) before proceeding.
+
 Run `adb devices`.
 - If no device appears or it says `unauthorized`, walk the user through:
   1. On the bike: **Settings → Device Settings → System → About Tablet** → tap **Build Number** 7 times.
@@ -24,7 +26,7 @@ Run `adb devices`.
 ```bash
 ./scripts/bikestudio-ctl [-s <serial>] --json doctor
 ```
-Check `model`, `android_api` (Bike Gen 2 / Bike+ are typically API 28–30), `data_free_mb`, `default_home`, `guard_state`, `openride_installed`, `grupetto_installed`, and `afferfree_installed`. Keep at least ~400 MB free on `/data` (Peloton tablets have a small ~4 GB `/data` partition) — advise the user before installing multiple large commercial streaming APKs.
+Check `model`, `android_api` (Bike Gen 2/3 & Bike+ span API 24–33 / Android 7–13), `data_free_mb`, `default_home`, `guard_state`, `openride_installed`, `grupetto_installed`, and `afferfree_installed`. Keep at least ~400 MB free on `/data` (Peloton tablets have a small ~4 GB `/data` partition) — advise the user before installing multiple large commercial streaming APKs. Note companion app floors: **OpenRide** requires API 29+ (Android 10+) and **AfferFree** requires API 26+ (Android 8+); on Android 7–9 tablets, skip incompatible companion apps and focus on **Bike Studio** + **Grupetto** + streaming apps.
 
 ### 3. Ask the User What They Want Installed
 Before downloading or installing third-party APKs, confirm with the user:

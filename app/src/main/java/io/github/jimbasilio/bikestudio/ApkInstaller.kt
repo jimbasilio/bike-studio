@@ -75,13 +75,24 @@ class ApkInstaller(
 
     fun isBusy(): Boolean = activeItem != null
 
-    fun canRequestPackageInstalls(): Boolean = context.packageManager.canRequestPackageInstalls()
+    fun canRequestPackageInstalls(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.packageManager.canRequestPackageInstalls()
+        } else {
+            // Android 7 (API 24–25) uses the global Security -> Unknown sources setting instead of a per-app toggle.
+            @Suppress("DEPRECATION")
+            Settings.Secure.getInt(context.contentResolver, Settings.Secure.INSTALL_NON_MARKET_APPS, 0) == 1
+        }
 
     fun unknownSourcesSettingsIntent(): Intent =
-        Intent(
-            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-            Uri.parse("package:${context.packageName}"),
-        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${context.packageName}"),
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        } else {
+            Intent(Settings.ACTION_SECURITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
 
     fun startSingle(status: AppUpdateStatus) {
         if (isBusy() || !status.isActionable) return

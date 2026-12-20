@@ -1,6 +1,6 @@
 # Bike Studio
 
-A purpose-built Android home screen for Peloton Bike and Bike+ tablets (Android 9–11, 22" landscape touchscreen).
+A purpose-built Android home screen for Peloton Bike and Bike+ tablets (Android 7+, 21.5"–23.8" landscape touchscreen).
 
 ![Bike Studio Home screen on Peloton Bike+](docs/images/home.png)
 
@@ -32,13 +32,20 @@ You only need a **USB cable** (USB-C for Bike+, Micro-USB for Gen 2 Bike) and a 
 
 | App | What it does | Link |
 |---|---|---|
-| **Bike Studio** *(this repo)* | The 22" home screen, app shelf, Bike Status, in-app updates, and Restore Peloton wizard | [Latest Release](https://github.com/jimbasilio/bike-studio/releases/latest) |
+| **Bike Studio** *(this repo)* | The landscape home screen, app shelf, Bike Status, in-app updates, and Restore Peloton wizard | [Latest Release](https://github.com/jimbasilio/bike-studio/releases/latest) |
 | **OpenRide** | Free coached cycling classes (YouTube) and ride tracking directly on the bike | [digitalducktape/OpenRide](https://github.com/digitalducktape/OpenRide) |
 | **Grupetto** *(recommended)* | Floating live power/cadence/resistance/HR bar over any app + Bluetooth/ANT+ bridge for Zwift, bike computers, or watches | [doudar/grupetto](https://github.com/doudar/grupetto) |
 | **AfferFree** *(sensor driver)* | Open-source USB bike sensor driver so OpenRide and Grupetto can read cadence, resistance, and power directly on newer firmware | [doudar/AfferFree](https://github.com/doudar/AfferFree) |
 | **OpenPelo** *(optional)* | Point-and-click desktop installer for Mac/Windows if you don't want to touch a terminal | [doudar/Openpelo](https://github.com/doudar/Openpelo) |
 
 Plus everyday streaming and music apps while riding — **Netflix** (often already on the bike), **SmartTube** (ad-free YouTube), **Prime Video**, **Spotify**, Disney+, Firefox, etc. — Bike Studio picks them up automatically as soon as they're installed.
+
+### Compatibility & Tested Hardware
+
+- **Verified on hardware:** Peloton **Bike+** (`PLTN-TTR01`, 23.8" 1080p, Android 9–11).
+- **Supported by build (`minSdk 24` / Android 7.0+):** Peloton **Bike Gen 2** (`PLTN-RB1V1`, 21.5" 1080p), **Bike Gen 3** (`PLTN-RB1VQ`, 21.5" 1080p), and newer **Bike+** tablets (`g700` / Android 13). All Bike and Bike+ tablets share the same 1920×1080 landscape layout, so the UI scales to both screen sizes.
+- **Note on companion apps on older tablets:** **Grupetto** (`Android 5+`) and **OpenPelo** (`Android 7+`) support older Gen 2 tablets, while **OpenRide** currently requires **Android 10+** (`minSdk 29`) and **AfferFree** requires **Android 8+** (`minSdk 26`).
+- **Have a Gen 2, Gen 3, Android 7–8, or Android 13 tablet?** If you try Bike Studio on one of those models, please [open a quick GitHub Issue](https://github.com/jimbasilio/bike-studio/issues) with your tablet model and Android version (shown by `./scripts/bikestudio-ctl doctor`) so we can expand the verified hardware list.
 
 ---
 
@@ -64,7 +71,13 @@ Every setup method below starts with turning on Android's built-in USB Debugging
 
 ### Option A: Let an AI Agent Do the Setup (Easiest)
 
-If you use an AI coding assistant (**Claude Code**, **Antigravity**, **Codex**, **Cursor**, etc.), this repo includes an [AGENTS.md](AGENTS.md) playbook and a safe, JSON-emitting helper script (`scripts/bikestudio-ctl`) built specifically so an agent can handle the ADB commands for you without guessing.
+If you use a local AI coding assistant (**Gemini CLI**, **Claude Code**, **OpenAI Codex CLI**, **Antigravity**, **Cursor**, etc.), this repo includes an [AGENTS.md](AGENTS.md) playbook and a safe, JSON-emitting helper script (`scripts/bikestudio-ctl`) built specifically so an agent can handle the ADB commands for you without guessing.
+
+> **Note:** Web-only chat (chatgpt.com, claude.ai, gemini.google.com) can't talk to a USB cable directly — you need a local CLI or IDE agent:
+> - **Gemini CLI** *(free tier available with a personal Google account — rate limits/quotas vary and can change, YMMV)*: install Node.js, run `npx @google/gemini-cli`, and sign in with Google.
+> - **Claude Code** *(paid Claude plan or API key)*: run `claude`.
+> - **OpenAI Codex CLI** *(paid ChatGPT plan or API key)*: run `codex`.
+> - **Antigravity / Cursor**: open a workspace and paste the prompt directly.
 
 Plug your laptop into the bike, open your AI agent, and paste:
 
@@ -92,7 +105,7 @@ Make sure `adb` (`android-platform-tools`) is installed and `adb devices` shows 
 
 # 2. Install the latest signed Bike Studio APK from Releases (or build from source)
 #    Once Bike Studio is installed, you can install OpenRide, Grupetto, and AfferFree right from App Updates on the bike.
-./scripts/bikestudio-ctl install bike-studio-v0.9.3.apk
+./scripts/bikestudio-ctl install bike-studio-v0.9.4.apk
 
 # 3. On the bike screen: set Bike Studio as Default Home (Settings -> Default apps -> Home app)
 
@@ -142,7 +155,7 @@ Nothing here roots the tablet or deletes Peloton's software.
 
 ## Building from Source
 
-Requires JDK 17 and the Android SDK (`compileSdk 34`, `minSdk 28`). Pure Kotlin + native Android Views — no analytics, no third-party SDKs, ~2.5 MB APK (uses `INTERNET` and `REQUEST_INSTALL_PACKAGES` strictly for GitHub Release checks and user-approved APK updates).
+Requires JDK 17 and the Android SDK (`compileSdk 34`, `minSdk 24`). Pure Kotlin + native Android Views — no analytics, no third-party SDKs, ~2.5 MB APK (uses `INTERNET` and `REQUEST_INSTALL_PACKAGES` strictly for GitHub Release checks and user-approved APK updates).
 
 ```bash
 ./gradlew :app:testDebugUnitTest :app:assembleDebug

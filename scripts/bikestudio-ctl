@@ -44,11 +44,27 @@ pkg_disabled() {
   adb_cmd shell pm list packages -d 2>/dev/null | tr -d '\r' | grep -qx "package:$1"
 }
 
+device_api() {
+  adb_cmd shell getprop ro.build.version.sdk 2>/dev/null | tr -d '\r' || echo 0
+}
+
 current_home() {
-  adb_cmd shell cmd shortcut get-default-launcher 2>/dev/null | tr -d '\r' | grep -oE '[a-zA-Z0-9_.]+/[a-zA-Z0-9_.]+' | head -n1 || true
+  local h
+  h="$(adb_cmd shell cmd shortcut get-default-launcher 2>/dev/null | tr -d '\r' | grep -oE '[a-zA-Z0-9_.]+/[a-zA-Z0-9_.]+' | head -n1 || true)"
+  if [[ -z "$h" ]]; then
+    h="$(adb_cmd shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null | tr -d '\r' | grep -oE '[a-zA-Z0-9_.]+/[a-zA-Z0-9_.]+' | tail -n1 || true)"
+  fi
+  echo "$h"
+}
+
+netflix_pip_supported() {
+  local api
+  api="$(device_api)"
+  [[ "${api:-0}" -ge 26 ]]
 }
 
 netflix_pip_disabled() {
+  netflix_pip_supported || return 1
   adb_cmd shell cmd appops get "$PKG_NETFLIX" PICTURE_IN_PICTURE 2>/dev/null | tr -d '\r' | grep -q "ignore"
 }
 
@@ -139,6 +155,10 @@ run_netflix_pip() {
     echo "Netflix ($PKG_NETFLIX) is not installed on this bike; skipping."
     return 0
   fi
+  if ! netflix_pip_supported; then
+    echo "Android $(device_api) does not use Picture-in-Picture appops; skipping."
+    return 0
+  fi
   case "$mode" in
     status)
       if netflix_pip_disabled; then
@@ -187,7 +207,7 @@ run_protect() {
     if pkg_installed "$PKG_PLUGIN"; then
       echo "[dry-run] adb shell pm disable-user --user 0 $PKG_PLUGIN"
     fi
-    if pkg_installed "$PKG_NETFLIX"; then
+    if pkg_installed "$PKG_NETFLIX" && netflix_pip_supported; then
       echo "[dry-run] adb shell cmd appops set $PKG_NETFLIX PICTURE_IN_PICTURE ignore"
     fi
     return
@@ -196,7 +216,7 @@ run_protect() {
   if pkg_installed "$PKG_PLUGIN"; then
     adb_cmd shell pm disable-user --user 0 "$PKG_PLUGIN"
   fi
-  if pkg_installed "$PKG_NETFLIX"; then
+  if pkg_installed "$PKG_NETFLIX" && netflix_pip_supported; then
     adb_cmd shell cmd appops set "$PKG_NETFLIX" PICTURE_IN_PICTURE ignore
     echo "Netflix mini-window disabled (pressing Home returns cleanly to Bike Studio)."
   fi
@@ -207,7 +227,7 @@ run_restore() {
   if [[ "$DRY_RUN" -eq 1 ]]; then
     echo "[dry-run] adb shell pm enable $PKG_PELOTON"
     echo "[dry-run] adb shell pm enable $PKG_PLUGIN"
-    if pkg_installed "$PKG_NETFLIX"; then
+    if pkg_installed "$PKG_NETFLIX" && netflix_pip_supported; then
       echo "[dry-run] adb shell cmd appops set $PKG_NETFLIX PICTURE_IN_PICTURE allow"
     fi
     echo "[dry-run] adb shell am start -a android.settings.HOME_SETTINGS"
@@ -219,7 +239,7 @@ run_restore() {
   if pkg_installed "$PKG_PLUGIN"; then
     adb_cmd shell pm enable "$PKG_PLUGIN"
   fi
-  if pkg_installed "$PKG_NETFLIX"; then
+  if pkg_installed "$PKG_NETFLIX" && netflix_pip_supported; then
     adb_cmd shell cmd appops set "$PKG_NETFLIX" PICTURE_IN_PICTURE allow
   fi
   adb_cmd shell am start -a android.settings.HOME_SETTINGS >/dev/null

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
+import android.os.Build
 
 enum class AppCategory(val title: String) {
     WATCH("Watch"),
@@ -211,9 +212,13 @@ object AppCatalog {
                 val pkg = ai.packageName ?: continue
                 if (isHiddenPackage(pkg) || byPkg.containsKey(pkg)) continue
                 val rawLabel = ri.loadLabel(pm)?.toString()?.trim().orEmpty().ifEmpty { pkg }
-                val androidCat = try {
-                    pm.getApplicationInfo(pkg, 0).category
-                } catch (_: Exception) {
+                val androidCat = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    try {
+                        pm.getApplicationInfo(pkg, 0).category
+                    } catch (_: Exception) {
+                        null
+                    }
+                } else {
                     null
                 }
                 val (label, category, accent) = classify(pkg, rawLabel, androidCat)

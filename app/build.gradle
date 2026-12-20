@@ -15,10 +15,10 @@ android {
 
     defaultConfig {
         applicationId "io.github.jimbasilio.bikestudio"
-        minSdk 28
+        minSdk 24
         targetSdk 34
-        versionCode (project.findProperty("releaseVersionCode")?.toString()?.toInteger() ?: 4)
-        versionName (project.findProperty("releaseVersionName")?.toString() ?: "0.9.3")
+        versionCode (project.findProperty("releaseVersionCode")?.toString()?.toInteger() ?: 5)
+        versionName (project.findProperty("releaseVersionName")?.toString() ?: "0.9.4")
     }
 
     signingConfigs {

@@ -1,7 +1,9 @@
 package io.github.jimbasilio.bikestudio
 
 import android.content.Context
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
+import android.os.Build
 import org.json.JSONArray
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -300,7 +302,7 @@ object AppUpdateEngine {
 
             val isInstalled = pkgInfo != null
             val installedVersion = pkgInfo?.versionName?.trim().orEmpty().ifEmpty { if (isInstalled) "0.0.0" else "" }
-            val installedCode = pkgInfo?.longVersionCode ?: 0L
+            val installedCode = versionCodeOf(pkgInfo)
 
             val fetch = fetchReleasesJson(app.repo, prefs)
             if (fetch.error != null) {
@@ -371,7 +373,7 @@ object AppUpdateEngine {
 
             val isInstalled = pkgInfo != null
             val installedVersion = pkgInfo?.versionName?.trim().orEmpty().ifEmpty { if (isInstalled) "0.0.0" else "" }
-            val installedCode = pkgInfo?.longVersionCode ?: 0L
+            val installedCode = versionCodeOf(pkgInfo)
             val cached = prefs.cachedReleasesJson(app.repo)
             val releases = if (cached != null) {
                 try {
@@ -385,6 +387,16 @@ object AppUpdateEngine {
             results.add(evaluateApp(app, installedVersion, installedCode, releases, isInstalled))
         }
         return sortStatuses(results)
+    }
+
+    private fun versionCodeOf(pkgInfo: PackageInfo?): Long {
+        if (pkgInfo == null) return 0L
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            pkgInfo.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            pkgInfo.versionCode.toLong()
+        }
     }
 
     private fun sortStatuses(statuses: List<AppUpdateStatus>): List<AppUpdateStatus> =
