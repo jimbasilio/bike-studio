@@ -19,6 +19,7 @@ data class TrackedApp(
     val prereleaseAssetRegex: Regex? = null,
     val isSelf: Boolean = false,
     val minSdk: Int = 24,
+    val onlyIfInstalled: Boolean = false,
 ) {
     fun isSupportedOn(apiLevel: Int): Boolean = apiLevel >= minSdk
 
@@ -95,6 +96,7 @@ object AppUpdateEngine {
             assetRegex = Regex("^AfferFree-.*(?:-usb(?:-release|-signed)?|-release|-signed|-test-key)\\.apk$", RegexOption.IGNORE_CASE),
             prereleaseAssetRegex = Regex("^AfferFree-.*\\.apk$", RegexOption.IGNORE_CASE),
             minSdk = 26,
+            onlyIfInstalled = true,
         ),
         TrackedApp(
             packageName = "io.github.jimbasilio.bikestudio",
@@ -248,6 +250,8 @@ object AppUpdateEngine {
         val linkRegex = Regex("\\[([^\\]]+)]\\([^)]+\\)")
         val headingRegex = Regex("^#{1,6}\\s+")
         val bulletRegex = Regex("^\\s*[-*+]\\s+")
+        val fullChangelogRegex = Regex("^(?:full\\s+changelog\\s*:|https?://github\\.com/[^\\s]+/compare/[^\\s]+).*$", RegexOption.IGNORE_CASE)
+        val trailingPrUrlRegex = Regex("\\s+in\\s+https?://github\\.com/[^\\s]+$", RegexOption.IGNORE_CASE)
 
         val lines = rawBody.replace("\r\n", "\n").split("\n")
         val cleaned = mutableListOf<String>()
@@ -264,10 +268,13 @@ object AppUpdateEngine {
             }
             line = linkRegex.replace(line, "$1")
             line = line.replace("**", "").replace("__", "").replace("`", "")
+            line = trailingPrUrlRegex.replace(line, "")
+            val stripped = line.trim()
+            if (fullChangelogRegex.matches(stripped)) continue
             line = when {
                 headingRegex.containsMatchIn(line) -> headingRegex.replace(line, "").trim()
                 bulletRegex.containsMatchIn(line) -> "• " + bulletRegex.replace(line, "").trim()
-                else -> line.trim()
+                else -> stripped
             }
             if (line.isNotEmpty()) {
                 cleaned.add(line)
@@ -321,6 +328,7 @@ object AppUpdateEngine {
             if (pkgInfo == null && app.isSelf) continue
 
             val isInstalled = pkgInfo != null
+            if (!isInstalled && app.onlyIfInstalled) continue
             if (!app.isSupportedOn(apiLevel) && !isInstalled) {
                 results.add(
                     AppUpdateStatus(
@@ -407,6 +415,7 @@ object AppUpdateEngine {
             if (pkgInfo == null && app.isSelf) continue
 
             val isInstalled = pkgInfo != null
+            if (!isInstalled && app.onlyIfInstalled) continue
             if (!app.isSupportedOn(apiLevel) && !isInstalled) {
                 results.add(
                     AppUpdateStatus(

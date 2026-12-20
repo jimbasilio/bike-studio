@@ -1239,6 +1239,8 @@ class StudioActivity : Activity() {
                     leftMargin = StudioTheme.dp(this@StudioActivity, 24)
                 },
             )
+            hero.setOnLongClickListener(null)
+            hero.isLongClickable = false
             StudioTheme.bindTouch(this, hero, 30) {
                 editState = if (editState is EditState.PickingHero) EditState.Browsing else EditState.PickingHero
                 renderCustomizeUi(animate = true)
@@ -1256,9 +1258,14 @@ class StudioActivity : Activity() {
                             Toast.makeText(this, "${app.label} couldn't open", Toast.LENGTH_SHORT).show()
                         }
                     }
+                    StudioTheme.bindLongPress(hero) {
+                        openAppInfo(app.packageName, app.label)
+                    }
                 }
                 is HeroResolution.ChoosePrimary -> {
                     hero.contentDescription = "Choose primary app"
+                    hero.setOnLongClickListener(null)
+                    hero.isLongClickable = false
                     StudioTheme.bindTouch(this, hero, 30) {
                         enterCustomize(pickHero = true)
                     }
@@ -1436,12 +1443,23 @@ class StudioActivity : Activity() {
                 dismissUndoBar()
                 refreshState()
             },
+            onAppInfo = { openAppInfo(app.packageName, app.label) },
             onRemove = {
                 val hadCustom = prefs.hasCustomHomeConfig()
                 prefs.saveHomeConfig(current.withSlot(slotIdx, null))
                 showUndoBar("Removed ${app.label} from Home", previousConfig = current, hadCustomConfig = hadCustom)
                 refreshState()
             },
+        )
+    }
+
+    private fun openAppInfo(pkg: String, label: String) {
+        openIntent(
+            Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", pkg, null),
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            "$label App Info",
         )
     }
 
@@ -1533,10 +1551,15 @@ class StudioActivity : Activity() {
 
         if (!lockedForEdit) {
             StudioTheme.bindTouch(this, inner, 24) {
-                StudioDialogs.showAllApps(this@StudioActivity, installedApps) { app ->
-                    val intent = AppCatalog.launchIntent(packageManager, app)
-                    if (intent != null) openIntent(intent, app.label)
-                }
+                StudioDialogs.showAllApps(
+                    activity = this@StudioActivity,
+                    apps = installedApps,
+                    onLaunch = { app ->
+                        val intent = AppCatalog.launchIntent(packageManager, app)
+                        if (intent != null) openIntent(intent, app.label)
+                    },
+                    onAppInfo = { app -> openAppInfo(app.packageName, app.label) },
+                )
             }
             return inner
         }

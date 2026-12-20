@@ -1,87 +1,67 @@
 package io.github.jimbasilio.bikestudio
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
-import android.graphics.SweepGradient
 import android.os.SystemClock
 import android.view.View
-import kotlin.math.pow
+import kotlin.math.acos
+import kotlin.math.cos
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Classic slim 700c road wheel behind the Hero card with live studio lighting.
- * Coasts gently at 5 deg/s wearing a subtle tint of its last burst accent, kicks forward
- * (1.045x scale) on periodic sprint bursts with dual-tone comet streaks and outer shockwave
- * arcs, and halts all rendering when paused or detached. Zero per-frame allocations.
+ * Pure-vector futuristic artsy 700c wheel behind the Primary Hero card.
+ *
+ * Dual ultra-slim studio-lit hoops with 8 crossed tangent filament pairs that dissolve into
+ * gossamer motion-blur rings above 180–420 deg/s (eliminating wagon-wheel strobe). Fires a
+ * 6.35 s opening sprint on Home launch (1,380 deg/s peak, 1.05x zoom kick, two staggered outer
+ * shockwave arcs, 4.7 s quadratic coast into the next studio palette), then repeats periodic
+ * sprints. Zero per-frame allocations; halts completely when paused or detached.
  */
 class FlywheelView(context: Context) : View(context) {
-    private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val rimTintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
     }
-    private val streakPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-    }
-    private val tipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-    }
-    private val pulsePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-    }
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
 
-    // Curated studio dual-tone pairs (lead accent, secondary trail accent)
+    // Curated dual-tone studio palettes (lead outer hoop, trail inner hoop)
     private val palettes = arrayOf(
-        intArrayOf(0xf5c144, 0xff66c4), // Gold -> Magenta
-        intArrayOf(0x45d1f5, 0xff66c4), // Cyan -> Magenta
-        intArrayOf(0x77af42, 0x45d1f5), // Emerald -> Cyan
-        intArrayOf(0xe97724, 0xf5c144), // Orange -> Gold
-        intArrayOf(0xff66c4, 0xc9b6ea), // Magenta -> Lavender
-        intArrayOf(0x45d1f5, 0xf5c144), // Cyan -> Gold
+        intArrayOf(0x75E5E2, 0xDE87C9), // Cyan / Magenta
+        intArrayOf(0xE8CC99, 0xDE87C9), // Warm Gold / Magenta
+        intArrayOf(0x75E5E2, 0xE8CC99), // Cyan / Warm Gold
+        intArrayOf(0x77AF42, 0x75E5E2), // Emerald / Cyan
+        intArrayOf(0xF5C144, 0xFF66C4), // Studio Yellow / Neon Pink
+        intArrayOf(0xDE87C9, 0xC9B6EA), // Magenta / Lavender
     )
 
-    private val wheelBitmap: Bitmap? = try {
-        BitmapFactory.decodeResource(context.resources, R.drawable.wheel_700c)
-    } catch (_: Exception) {
-        null
-    }
-
-    private val wheelDst = RectF()
-    private val rimRect = RectF()
-    private val pulseRectA = RectF()
-    private val pulseRectB = RectF()
+    // Pre-allocated geometry & buffers (zero allocations in onDraw)
+    private val arcRect = RectF()
+    private val spokeLines = FloatArray(SPOKE_COUNT * 4)
 
     private var cx = 0f
     private var cy = 0f
-    private var outerRadius = 0f
-    private var rimRadius = 0f
+    private var baseRadius = 0f
     private var glowRadius = 0f
 
-    private var baseAmbientGlow: RadialGradient? = null
-    private var accentGlows: Array<RadialGradient?> = arrayOfNulls(palettes.size)
-    private var hubFlares: Array<RadialGradient?> = arrayOfNulls(palettes.size)
-    private var streakShaders: Array<SweepGradient?> = arrayOfNulls(palettes.size)
+    private var ambientGlows: Array<RadialGradient?> = arrayOfNulls(palettes.size)
 
-    private var angle = 14f
-    private var lastFrame = 0L
-    private var burstStart = -1L
-    private var burstMs = 3600L
-    private var burstPower = 0.90f
-    private var nextBurst = 0L
-    private var settledPaletteIdx = 0
-    private var activePaletteIdx = 1
+    private var idleAngleDeg = 14f
+    private var lastFrameMs = 0L
+    private var burstStartMs = -1L
+    private var burstStartAngleDeg = 14f
+    private var burstStrength = 1.0f
+    private var nextBurstMs = 0L
+    private var settledIdx = 0
+    private var activeIdx = 1
+    private var hasPlayedOpening = false
     private var active = false
 
     private val idleTick = Runnable {
@@ -93,9 +73,15 @@ class FlywheelView(context: Context) : View(context) {
         active = running
         removeCallbacks(idleTick)
         if (running) {
-            lastFrame = 0L
-            if (nextBurst == 0L) {
-                nextBurst = SystemClock.uptimeMillis() + 3200L
+            lastFrameMs = 0L
+            val now = SystemClock.uptimeMillis()
+            if (!hasPlayedOpening) {
+                hasPlayedOpening = true
+                // Short 350 ms opening beat, then full 6.0 s sprint (6.35 s total opening choreography)
+                nextBurstMs = now + OPENING_DELAY_MS
+                burstStrength = 1.0f
+            } else if (burstStartMs < 0L && nextBurstMs == 0L) {
+                nextBurstMs = now + nextGapMs()
             }
             invalidate()
         }
@@ -116,88 +102,27 @@ class FlywheelView(context: Context) : View(context) {
         if (w <= 0 || h <= 0) return
 
         cx = w * 0.74f
-        cy = h * 0.48f
-        outerRadius = h * 0.365f
-        // Extracted 700c sprite fills 94% of square => outer tire radius == 0.47 * drawSize
-        val halfDraw = outerRadius / 0.94f
-        wheelDst.set(cx - halfDraw, cy - halfDraw, cx + halfDraw, cy + halfDraw)
+        cy = h * 0.46f
+        baseRadius = min(w, h) * 0.375f
+        glowRadius = baseRadius * 1.48f
 
-        // Slim alloy rim sits just inside the skinny road tire (~92% of outer radius)
-        rimRadius = outerRadius * 0.925f
-        rimRect.set(cx - rimRadius, cy - rimRadius, cx + rimRadius, cy + rimRadius)
-        glowRadius = outerRadius * 1.48f
-
-        rimTintPaint.strokeWidth = StudioTheme.dp(context, 3).toFloat()
-        streakPaint.strokeWidth = StudioTheme.dp(context, 5).toFloat()
-        tipPaint.strokeWidth = StudioTheme.dp(context, 5).toFloat()
-        pulsePaint.strokeWidth = StudioTheme.dp(context, 2).toFloat()
-
-        baseAmbientGlow = RadialGradient(
-            cx,
-            cy,
-            glowRadius.coerceAtLeast(1f),
-            intArrayOf(0x30c9b6ea, 0x12c9b6ea, 0x00c9b6ea),
-            floatArrayOf(0f, 0.55f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-
-        val hubRadius = (outerRadius * 0.30f).coerceAtLeast(1f)
+        val safeGlowR = glowRadius.coerceAtLeast(1f)
         for (i in palettes.indices) {
             val lead = palettes[i][0]
             val trail = palettes[i][1]
-            accentGlows[i] = RadialGradient(
+            ambientGlows[i] = RadialGradient(
                 cx,
                 cy,
-                glowRadius.coerceAtLeast(1f),
-                intArrayOf((0x44 shl 24) or lead, (0x1c shl 24) or trail, 0x00000000),
+                safeGlowR,
+                intArrayOf((0x2C shl 24) or lead, (0x14 shl 24) or trail, 0x00000000),
                 floatArrayOf(0f, 0.58f, 1f),
                 Shader.TileMode.CLAMP,
-            )
-            hubFlares[i] = RadialGradient(
-                cx,
-                cy,
-                hubRadius,
-                intArrayOf((0x68 shl 24) or WARM_IVORY, (0x30 shl 24) or lead, 0x00000000),
-                floatArrayOf(0f, 0.45f, 1f),
-                Shader.TileMode.CLAMP,
-            )
-            // Local wheel-space SweepGradient aligned to the primary 110-degree arc (190°..300°)
-            // and mirrored secondary 95-degree arc (15°..110°).
-            streakShaders[i] = SweepGradient(
-                cx,
-                cy,
-                intArrayOf(
-                    0x00000000,
-                    (0x00 shl 24) or trail,
-                    (0xb0 shl 24) or trail,
-                    (0xe8 shl 24) or lead,
-                    (0xff shl 24) or WARM_IVORY,
-                    0x00000000,
-                    (0x00 shl 24) or lead,
-                    (0xc4 shl 24) or lead,
-                    (0xf0 shl 24) or trail,
-                    (0xff shl 24) or WARM_IVORY,
-                    0x00000000,
-                ),
-                floatArrayOf(
-                    0.00f,
-                    15f / 360f,
-                    55f / 360f,
-                    95f / 360f,
-                    110f / 360f,
-                    118f / 360f,
-                    190f / 360f,
-                    245f / 360f,
-                    286f / 360f,
-                    300f / 360f,
-                    1.00f,
-                ),
             )
         }
     }
 
-    private fun nextGap(): Long {
-        val mid = (Random.nextFloat() + Random.nextFloat()) / 2f
+    private fun nextGapMs(): Long {
+        val mid = (Random.nextFloat() + Random.nextFloat()) * 0.5f
         return GAP_MIN_MS + ((GAP_MAX_MS - GAP_MIN_MS) * mid).roundToInt().toLong()
     }
 
@@ -209,150 +134,200 @@ class FlywheelView(context: Context) : View(context) {
         return idx
     }
 
-    private fun mix(a: Int, b: Int, t: Float): Int {
-        val clamped = t.coerceIn(0f, 1f)
-        val r = (((a shr 16) and 255) + (((b shr 16) and 255) - ((a shr 16) and 255)) * clamped).roundToInt()
-        val g = (((a shr 8) and 255) + (((b shr 8) and 255) - ((a shr 8) and 255)) * clamped).roundToInt()
-        val bl = ((a and 255) + ((b and 255) - (a and 255)) * clamped).roundToInt()
+    private fun smooth(x: Float): Float {
+        val c = x.coerceIn(0f, 1f)
+        return c * c * (3f - 2f * c)
+    }
+
+    private fun mixColor(a: Int, b: Int, t: Float): Int {
+        val c = t.coerceIn(0f, 1f)
+        val ar = (a shr 16) and 255
+        val ag = (a shr 8) and 255
+        val ab = a and 255
+        val br = (b shr 16) and 255
+        val bg = (b shr 8) and 255
+        val bb = b and 255
+        val r = (ar + (br - ar) * c).roundToInt()
+        val g = (ag + (bg - ag) * c).roundToInt()
+        val bl = (ab + (bb - ab) * c).roundToInt()
         return (r shl 16) or (g shl 8) or bl
     }
 
+    private fun drawScaledArc(
+        canvas: Canvas,
+        radius: Float,
+        startDeg: Float,
+        sweepDeg: Float,
+        width: Float,
+        rgb: Int,
+        alphaFrac: Float,
+    ) {
+        val a = (alphaFrac * 255f).roundToInt().coerceIn(0, 255)
+        if (a <= 0) return
+        strokePaint.color = rgb
+        strokePaint.alpha = a
+        strokePaint.strokeWidth = width
+        if (sweepDeg >= 360f) {
+            canvas.drawCircle(0f, 0f, radius, strokePaint)
+        } else {
+            arcRect.set(-radius, -radius, radius, radius)
+            canvas.drawArc(arcRect, startDeg, sweepDeg, false, strokePaint)
+        }
+    }
+
     override fun onDraw(canvas: Canvas) {
-        if (outerRadius <= 0f) return
+        if (baseRadius <= 0f) return
 
         val now = SystemClock.uptimeMillis()
-        var burst = 0f
-        var scaleKick = 0f
-        var pulseProgress = 0f
-        var handoff = 0f
+        val dt = if (lastFrameMs == 0L) 0f else (now - lastFrameMs).coerceAtMost(64L) / 1000f
+        lastFrameMs = now
+
+        var inBurst = false
+        var tSec = 0f
+        var speedDegPerSec = IDLE_SPEED_DEG_S
+        var currentAngleDeg = idleAngleDeg
+        var paletteBlend = 0f
 
         if (active) {
-            if (burstStart < 0L && now >= nextBurst) {
-                burstStart = now
-                activePaletteIdx = pickNextPalette(settledPaletteIdx)
+            if (burstStartMs < 0L && nextBurstMs > 0L && now >= nextBurstMs) {
+                burstStartMs = now
+                burstStartAngleDeg = idleAngleDeg
+                activeIdx = pickNextPalette(settledIdx)
             }
-            if (burstStart >= 0L) {
-                val t = (now - burstStart) / burstMs.toFloat()
-                if (t >= 1f) {
-                    settledPaletteIdx = activePaletteIdx
-                    burstStart = -1L
-                    nextBurst = now + nextGap()
-                    burstPower = 0.72f + 0.28f * Random.nextFloat()
-                    burstMs = (3200 + 1100 * burstPower).roundToInt().toLong()
+            if (burstStartMs >= 0L) {
+                val elapsedSec = (now - burstStartMs) / 1000f
+                if (elapsedSec >= BURST_DURATION_S) {
+                    // End of 6.0 s choreography: settle seamlessly at final angle and new palette
+                    idleAngleDeg = (burstStartAngleDeg + TOTAL_BURST_DEGREES) % 360f
+                    currentAngleDeg = idleAngleDeg
+                    settledIdx = activeIdx
+                    burstStartMs = -1L
+                    nextBurstMs = now + nextGapMs()
+                    burstStrength = 0.80f + 0.20f * Random.nextFloat()
                 } else {
-                    // 0..0.18 ramp up, 0.18..0.29 peak hold, 0.29..1.00 long coast
-                    val env = when {
-                        t < 0.18f -> (t / 0.18f).pow(0.75f)
-                        t < 0.29f -> 1f
-                        else -> (1f - (t - 0.29f) / 0.71f).pow(2.15f)
+                    inBurst = true
+                    tSec = elapsedSec
+                    val burstDeg: Float
+                    if (tSec < 0.5f) {
+                        val u = tSec / 0.5f
+                        speedDegPerSec = PEAK_SPEED_DEG_S * smooth(u)
+                        burstDeg = 690f * u * u * u * (1f - 0.5f * u)
+                    } else if (tSec < 1.3f) {
+                        speedDegPerSec = PEAK_SPEED_DEG_S
+                        burstDeg = 345f + PEAK_SPEED_DEG_S * (tSec - 0.5f)
+                    } else {
+                        val left = ((BURST_DURATION_S - tSec) / 4.7f).coerceIn(0f, 1f)
+                        speedDegPerSec = PEAK_SPEED_DEG_S * left * left
+                        burstDeg = 1449f + 2162f * (1f - left * left * left)
                     }
-                    burst = env * burstPower
-                    // Forward zoom kick peaks during acceleration then eases back cleanly
-                    scaleKick = when {
-                        t < 0.18f -> (t / 0.18f) * burstPower
-                        t < 0.34f -> (1f - (t - 0.18f) / 0.16f) * burstPower
-                        else -> 0f
-                    }
-                    // Outward shockwave arcs launch near peak RPM (0.16..0.68)
-                    if (t in 0.16f..0.68f) {
-                        pulseProgress = (t - 0.16f) / 0.52f
-                    }
-                    handoff = (t / 0.28f).coerceIn(0f, 1f)
+                    currentAngleDeg = (burstStartAngleDeg + burstDeg) % 360f
+                    // Smooth palette morph across the coast phase (1.0 s .. 3.4 s)
+                    paletteBlend = smooth((tSec - 1.0f) / 2.4f)
                 }
+            } else {
+                idleAngleDeg = (idleAngleDeg + dt * IDLE_SPEED_DEG_S) % 360f
+                currentAngleDeg = idleAngleDeg
             }
         }
 
-        val dt = if (lastFrame == 0L) 0f else (now - lastFrame).coerceAtMost(64L) / 1000f
-        lastFrame = now
-        angle = (angle + dt * (5f + 620f * burst)) % 360f
+        val leadRgb = if (inBurst) {
+            mixColor(palettes[settledIdx][0], palettes[activeIdx][0], paletteBlend)
+        } else {
+            palettes[settledIdx][0]
+        }
+        val trailRgb = if (inBurst) {
+            mixColor(palettes[settledIdx][1], palettes[activeIdx][1], paletteBlend)
+        } else {
+            palettes[settledIdx][1]
+        }
 
-        val settledColor = palettes[settledPaletteIdx][0]
-        val incomingColor = palettes[activePaletteIdx][0]
-        val currentAccent = if (burstStart >= 0L) mix(settledColor, incomingColor, handoff) else settledColor
-        val rimTintColor = mix(IDLE_LAVENDER, currentAccent, 0.32f + 0.35f * burst)
+        val blur = smooth((speedDegPerSec - 180f) / 240f)
+        val kick = if (inBurst) smooth(tSec / 0.5f) * (1f - smooth((tSec - 0.5f) / 0.7f)) else 0f
+        val r = baseRadius * (1f + 0.05f * burstStrength * kick)
+        val spinRad = Math.toRadians(currentAngleDeg.toDouble()).toFloat()
 
-        // 1. Fixed ambient studio glow behind wheel (zero-alloc)
-        glowPaint.shader = baseAmbientGlow
-        glowPaint.alpha = 255
-        canvas.drawCircle(cx, cy, glowRadius, glowPaint)
-
-        val accentShaderIdx = if (burstStart >= 0L) activePaletteIdx else settledPaletteIdx
-        glowPaint.shader = accentGlows[accentShaderIdx]
-        glowPaint.alpha = (54 + 195 * burst).roundToInt().coerceIn(0, 255)
+        // 1. Subtle studio radial glow behind wheel
+        val glowIdx = if (inBurst && paletteBlend > 0.5f) activeIdx else settledIdx
+        glowPaint.shader = ambientGlows[glowIdx]
+        glowPaint.alpha = (165 + (90 * blur)).roundToInt().coerceIn(0, 255)
         canvas.drawCircle(cx, cy, glowRadius, glowPaint)
         glowPaint.shader = null
 
-        // 2. Dual staggered outer shockwave arcs in unscaled coordinates during peak burst
-        if (pulseProgress > 0f) {
-            val fadeA = sin(Math.PI * pulseProgress).toFloat().coerceIn(0f, 1f)
-            val radA = outerRadius * (1.03f + 0.12f * pulseProgress)
-            pulseRectA.set(cx - radA, cy - radA, cx + radA, cy + radA)
-            pulsePaint.color = currentAccent
-            pulsePaint.alpha = (125 * fadeA * burstPower).roundToInt().coerceIn(0, 255)
-            canvas.drawArc(pulseRectA, angle + 195f, 95f, false, pulsePaint)
-            canvas.drawArc(pulseRectA, angle + 15f, 80f, false, pulsePaint)
+        canvas.save()
+        canvas.translate(cx, cy)
 
-            val p2 = ((pulseProgress - 0.18f) / 0.82f).coerceIn(0f, 1f)
-            if (p2 > 0f) {
-                val fadeB = sin(Math.PI * p2).toFloat().coerceIn(0f, 1f)
-                val radB = outerRadius * (1.06f + 0.14f * p2)
-                pulseRectB.set(cx - radB, cy - radB, cx + radB, cy + radB)
-                pulsePaint.color = palettes[accentShaderIdx][1]
-                pulsePaint.alpha = (90 * fadeB * burstPower).roundToInt().coerceIn(0, 255)
-                canvas.drawArc(pulseRectB, angle + 210f, 70f, false, pulsePaint)
-                canvas.drawArc(pulseRectB, angle + 35f, 65f, false, pulsePaint)
+        // 2. Eight crossed tangent filament pairs (fade out cleanly as high-speed blur takes over)
+        if (blur < 0.995f) {
+            val spokeWidth = (r * 0.0055f).coerceAtLeast(1.1f)
+            strokePaint.strokeWidth = spokeWidth
+            val innerR = r * 0.09f
+            val outerR = r * 0.974f
+            for (side in -1..1 step 2) {
+                val sideF = side.toFloat()
+                var k = 0
+                for (i in 0 until SPOKE_COUNT) {
+                    val a = spinRad + i * TAU_F / SPOKE_COUNT
+                    val b = a + sideF * 0.24f
+                    val hub = b + sideF * HUB_TANGENT_OFFSET_RAD
+                    spokeLines[k++] = innerR * cos(hub)
+                    spokeLines[k++] = innerR * sin(hub)
+                    spokeLines[k++] = outerR * cos(b)
+                    spokeLines[k++] = outerR * sin(b)
+                }
+                strokePaint.color = if (side > 0) leadRgb else trailRgb
+                val baseAlpha = if (side > 0) 0.42f else 0.22f
+                strokePaint.alpha = (baseAlpha * (1f - blur) * 255f).roundToInt().coerceIn(0, 255)
+                canvas.drawLines(spokeLines, strokePaint)
             }
         }
 
-        // 3. Scaled & rotated slim 700c wheel + rim highlights
-        val scale = 1f + 0.045f * scaleKick
-        canvas.save()
-        canvas.scale(scale, scale, cx, cy)
-        canvas.rotate(angle, cx, cy)
-
-        val bmp = wheelBitmap
-        if (bmp != null && !bmp.isRecycled) {
-            canvas.drawBitmap(bmp, null, wheelDst, bitmapPaint)
-        } else {
-            // Minimal safe fallback if resource decode ever fails
-            rimTintPaint.color = (0x80 shl 24) or IDLE_LAVENDER
-            canvas.drawCircle(cx, cy, rimRadius, rimTintPaint)
+        // 3. Gossamer high-speed motion-blur rings & unequal chase arcs (anti-strobe velocity cue)
+        if (blur > 0.005f) {
+            drawScaledArc(canvas, r * 0.56f, 0f, 360f, (r * 0.005f).coerceAtLeast(1f), trailRgb, 0.11f * blur)
+            drawScaledArc(canvas, r * 0.76f, 0f, 360f, (r * 0.006f).coerceAtLeast(1.1f), leadRgb, 0.14f * blur)
+            drawScaledArc(canvas, r * 0.90f, 0f, 360f, (r * 0.007f).coerceAtLeast(1.2f), trailRgb, 0.18f * blur)
+            drawScaledArc(canvas, r * 0.89f, currentAngleDeg, 47f, (r * 0.011f).coerceAtLeast(1.8f), leadRgb, 0.70f * blur)
+            drawScaledArc(canvas, r * 0.82f, currentAngleDeg + 132f, 19f, (r * 0.007f).coerceAtLeast(1.4f), trailRgb, 0.56f * blur)
         }
 
-        // Gentle persistent rim color accent (32% tint at idle, intensifies on burst)
-        rimTintPaint.color = rimTintColor
-        rimTintPaint.alpha = (88 + 95 * burst).roundToInt().coerceIn(0, 255)
-        canvas.drawArc(rimRect, 200f, 92f, false, rimTintPaint)
-        rimTintPaint.alpha = (54 + 70 * burst).roundToInt().coerceIn(0, 255)
-        canvas.drawArc(rimRect, 22f, 72f, false, rimTintPaint)
+        // 4. Sculptural dual-tone slim hoops + fixed crisp specular rim glint
+        drawScaledArc(canvas, r, 0f, 360f, (r * 0.012f).coerceAtLeast(2.0f), leadRgb, 0.86f)
+        drawScaledArc(canvas, r * 0.974f, 0f, 360f, (r * 0.007f).coerceAtLeast(1.3f), trailRgb, 0.74f)
+        drawScaledArc(canvas, r, 211f, 39f, (r * 0.006f).coerceAtLeast(1.2f), WHITE_RGB, 0.44f)
 
-        // Luminous multi-color comet streaks + warm ivory tips during burst
-        if (burst > 0.03f) {
-            streakPaint.shader = streakShaders[accentShaderIdx]
-            streakPaint.alpha = (240 * burst).roundToInt().coerceIn(0, 255)
-            canvas.drawArc(rimRect, 190f, 110f, false, streakPaint)
-            canvas.drawArc(rimRect, 15f, 95f, false, streakPaint)
-            streakPaint.shader = null
-
-            tipPaint.color = WARM_IVORY
-            tipPaint.alpha = (245 * burst).roundToInt().coerceIn(0, 255)
-            canvas.drawArc(rimRect, 296f, 5f, false, tipPaint)
-            tipPaint.alpha = (190 * burst).roundToInt().coerceIn(0, 255)
-            canvas.drawArc(rimRect, 106f, 4f, false, tipPaint)
+        // 5. Two staggered outer shockwave arcs launching at peak RPM (t = 0.50 s and 0.68 s)
+        if (inBurst) {
+            for (i in 0 until 2) {
+                val u = (tSec - 0.50f - i * 0.18f) / 0.55f
+                if (u <= 0f || u >= 1f) continue
+                val su = smooth(u)
+                val alpha = burstStrength * 0.50f * smooth(u / 0.12f) * (1f - su)
+                drawScaledArc(
+                    canvas,
+                    r * (1.015f + 0.070f * su),
+                    205f - 147f * i,
+                    62f - 20f * i,
+                    (r * 0.007f).coerceAtLeast(1.4f),
+                    if (i == 0) leadRgb else trailRgb,
+                    alpha,
+                )
+            }
         }
+
+        // 6. Jewel-like hub with spinning 62-degree white glint
+        drawScaledArc(canvas, r * 0.095f, 0f, 360f, (r * 0.009f).coerceAtLeast(1.6f), leadRgb, 0.78f)
+        fillPaint.color = trailRgb
+        fillPaint.alpha = (0.45f * 255f).roundToInt()
+        canvas.drawCircle(0f, 0f, r * 0.060f, fillPaint)
+        drawScaledArc(canvas, r * 0.074f, currentAngleDeg, 62f, (r * 0.010f).coerceAtLeast(1.7f), WHITE_RGB, 0.84f)
+        fillPaint.color = leadRgb
+        fillPaint.alpha = (0.92f * 255f).roundToInt()
+        canvas.drawCircle(0f, 0f, (r * 0.016f).coerceAtLeast(2.2f), fillPaint)
 
         canvas.restore()
 
-        // 4. Subtle warm hub flare at peak sprint
-        if (burst > 0.05f) {
-            glowPaint.shader = hubFlares[accentShaderIdx]
-            glowPaint.alpha = (185 * burst).roundToInt().coerceIn(0, 255)
-            canvas.drawCircle(cx, cy, outerRadius * 0.30f, glowPaint)
-            glowPaint.shader = null
-        }
-
         if (active) {
-            if (burst > 0f) {
+            if (inBurst) {
                 postInvalidateOnAnimation()
             } else {
                 removeCallbacks(idleTick)
@@ -362,10 +337,17 @@ class FlywheelView(context: Context) : View(context) {
     }
 
     companion object {
-        private const val IDLE_LAVENDER = 0xc9b6ea
-        private const val WARM_IVORY = 0xfff0d4
+        private const val WHITE_RGB = 0xFFFFFF
+        private const val SPOKE_COUNT = 8
+        private const val TAU_F = (2.0 * Math.PI).toFloat()
+        private val HUB_TANGENT_OFFSET_RAD = acos(0.09 / 0.974).toFloat()
+        private const val IDLE_SPEED_DEG_S = 6f
+        private const val PEAK_SPEED_DEG_S = 1380f
+        private const val BURST_DURATION_S = 6.0f
+        private const val TOTAL_BURST_DEGREES = 3611f
+        private const val OPENING_DELAY_MS = 350L
         private const val IDLE_FRAME_MS = 50L
-        private const val GAP_MIN_MS = 10_000L
-        private const val GAP_MAX_MS = 30_000L
+        private const val GAP_MIN_MS = 14_000L
+        private const val GAP_MAX_MS = 28_000L
     }
 }

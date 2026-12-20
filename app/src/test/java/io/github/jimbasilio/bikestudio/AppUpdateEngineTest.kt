@@ -239,4 +239,34 @@ class AppUpdateEngineTest {
         assertFalse(unsupported.canFreshInstall)
         assertFalse(unsupported.isActionable)
     }
+
+    @Test
+    fun afferFreeOnlyShowsInUpdatesWhenAlreadyInstalled() {
+        val afferFree = AppUpdateEngine.defaultTrackedApps.first { it.packageName == AppCatalog.PKG_AFFERFREE }
+        val openRide = AppUpdateEngine.defaultTrackedApps.first { it.packageName == AppCatalog.PKG_OPENRIDE }
+        val grupetto = AppUpdateEngine.defaultTrackedApps.first { it.packageName == AppCatalog.PKG_GRUPETTO }
+        val self = AppUpdateEngine.defaultTrackedApps.first { it.isSelf }
+
+        assertTrue(afferFree.onlyIfInstalled)
+        assertFalse(openRide.onlyIfInstalled)
+        assertFalse(grupetto.onlyIfInstalled)
+        assertFalse(self.onlyIfInstalled)
+    }
+
+    @Test
+    fun formatChangelogStripsFullChangelogAndTrailingPrUrls() {
+        val raw = """
+            ## What's Changed
+            - Faster 700c vector wheel animation by @jimbasilio in https://github.com/jimbasilio/bike-studio/pull/12
+            - Long-press any app tile for App info
+
+            **Full Changelog**: https://github.com/jimbasilio/bike-studio/compare/v0.9.5...v0.9.6
+        """.trimIndent()
+
+        val formatted = AppUpdateEngine.formatChangelog(raw)
+        assertFalse(formatted.contains("Full Changelog", ignoreCase = true))
+        assertFalse(formatted.contains("https://github.com/"))
+        assertTrue(formatted.contains("• Faster 700c vector wheel animation"))
+        assertTrue(formatted.contains("• Long-press any app tile for App info"))
+    }
 }

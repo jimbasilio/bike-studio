@@ -59,11 +59,15 @@ Every setup method below starts with turning on Android's built-in USB Debugging
 4. Connect your laptop to the tablet's USB port (see hardware notes below). When the bike pops up **"Allow USB debugging?"**, check *Always allow from this computer* and tap **Allow**.
 
 ### Finding the USB Port (Cable Tips)
-- **Peloton Bike+ (USB-C):** Swivel the touchscreen around and tilt it up so you can see the back clearly. Gently pop off the snap-on plastic cover panel on the back of the screen (no screws needed just to reach the port). The **USB-C port inside is deeply recessed and tight**:
-  - Use a **slim-housing USB-C data cable** (thick molded/rugged USB-C plugs often hit the plastic bezel before seating fully).
+- **Peloton Bike+ (USB-C):** Swivel the touchscreen around so you can see the back. There is **no cover panel to remove** — the 3-port oval sits right out in the open underneath the swivel arm, just above the red **PELOTON** tab:
+  - **Leave the middle USB-C cable plugged in** (that's the bike's power & sensor connection).
+  - Plug your laptop into the **open bottom USB-C port** using a **slim-housing USB-C data cable** (the oval opening is recessed, so thick molded/rugged plugs may not seat fully).
   - Avoid charge-only cables — if `adb devices` shows nothing, try a different data cable first.
-- **Peloton Bike (Gen 2, Micro-USB):** The Micro-USB port is on the rear of the touchscreen. Make sure you use a **data-capable** Micro-USB cable (many cheap Micro-USB cords are charge-only).
-- *(Optional: once connected over USB, you can switch to Wi-Fi ADB with `adb tcpip 5555` and snap the rear cover right back on.)*
+
+![Peloton Bike+ rear USB-C port location and cable connection](docs/images/bike-plus-usbc.jpg)
+
+- **Peloton Bike (Gen 2 / Gen 3, Micro-USB):** The Micro-USB port is on the rear of the touchscreen. Make sure you use a **data-capable** Micro-USB cable (many cheap Micro-USB cords are charge-only).
+- *(Optional: once connected over USB, you can switch to Wi-Fi ADB with `adb tcpip 5555`.)*
 
 ---
 

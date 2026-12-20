@@ -96,8 +96,9 @@ object StudioDialogs {
         activity: Activity,
         apps: List<InstalledApp>,
         onLaunch: (InstalledApp) -> Unit,
+        onAppInfo: (InstalledApp) -> Unit = {},
     ) {
-        createModal(activity, "All Apps", "Every launchable app installed on your bike", 0.82f) { dialog, body ->
+        createModal(activity, "All Apps", "Tap to open  ·  Long-press for App info", 0.82f) { dialog, body ->
             val grouped = apps.groupBy { it.category }
             for (category in AppCategory.values()) {
                 val list = grouped[category].orEmpty()
@@ -146,6 +147,10 @@ object StudioDialogs {
                             StudioTheme.bindTouch(activity, tile, 20) {
                                 dialog.dismiss()
                                 onLaunch(app)
+                            }
+                            StudioTheme.bindLongPress(tile) {
+                                dialog.dismiss()
+                                onAppInfo(app)
                             }
                             row.addView(tile, lp)
                         } else {
@@ -272,7 +277,7 @@ object StudioDialogs {
                                 ?: ""
                             "AfferFree$ver"
                         } else {
-                            "Not installed (available in App Updates)"
+                            "Built into OpenRide / Grupetto"
                         },
                         if (report.afferFreeInstalled) StudioTheme.GREEN else StudioTheme.MUTED,
                     ),
@@ -509,6 +514,7 @@ object StudioDialogs {
         app: InstalledApp,
         replacements: List<InstalledApp>,
         onReplace: (InstalledApp) -> Unit,
+        onAppInfo: () -> Unit,
         onRemove: () -> Unit,
     ) {
         val dialog = Dialog(activity)
@@ -575,6 +581,23 @@ object StudioDialogs {
                 },
             )
         }
+
+        val appInfoBtn = bigDialogRowButton(
+            activity,
+            "App info  →",
+            StudioTheme.CARD_TOP,
+            StudioTheme.SUBTITLE,
+            StudioTheme.CARD_STROKE,
+        ) {
+            dialog.dismiss()
+            onAppInfo()
+        }
+        root.addView(
+            appInfoBtn,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, StudioTheme.dp(activity, 62)).apply {
+                bottomMargin = StudioTheme.dp(activity, 12)
+            },
+        )
 
         val removeBtn = bigDialogRowButton(
             activity,
