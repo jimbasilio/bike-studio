@@ -14,11 +14,13 @@ When using a Peloton tablet with third-party riding apps, standard Android launc
 - **In-app Updates, Installs & Changelogs:** checks official GitHub Releases for core ride apps (**OpenRide**, **Grupetto**, **AfferFree**, and **Bike Studio**), shows combined release notes across every version you're behind, and lets you install missing core apps or update installed ones right from the bike—no computer needed after initial setup.
 
 <details>
-<summary>More screenshots (App Updates & Bike Status)</summary>
+<summary>More screenshots (App Updates, Bike Status &amp; Customize Home)</summary>
 
 ![App Updates with GitHub Releases and changelogs](docs/images/updates.png)
 
 ![Bike Status with storage headroom and Restore Peloton](docs/images/bike-status.png)
+
+![In-place WYSIWYG Customize Home](docs/images/customize.png)
 
 </details>
 
@@ -90,7 +92,7 @@ Make sure `adb` (`android-platform-tools`) is installed and `adb devices` shows 
 
 # 2. Install the latest signed Bike Studio APK from Releases (or build from source)
 #    Once Bike Studio is installed, you can install OpenRide, Grupetto, and AfferFree right from App Updates on the bike.
-./scripts/bikestudio-ctl install bike-studio-v0.9.2.apk
+./scripts/bikestudio-ctl install bike-studio-v0.9.3.apk
 
 # 3. On the bike screen: set Bike Studio as Default Home (Settings -> Default apps -> Home app)
 
