@@ -32,8 +32,8 @@ Before downloading or installing third-party APKs, confirm with the user:
    - **OpenRide** (recommended for free coached classes): latest release APK from `https://github.com/digitalducktape/OpenRide/releases`
    - **Grupetto** (recommended for floating HUD over Netflix/YouTube + Bluetooth/ANT+ broadcast to watches/Zwift): latest release APK from `https://github.com/doudar/grupetto/releases`
    - **AfferFree** (open-source USB / SensorData bike sensor driver for newer firmware): latest release APK (`AfferFree-*.apk`, e.g. `AfferFree-0.3.0-test-key.apk`) from `https://github.com/doudar/AfferFree/releases` (also installable directly on the bike from Bike Studio's **Updates** screen)
-2. **Ride Mode preference:** `OpenRide + Grupetto` (recommended) vs `OpenRide Only (Simple)`.
-3. **Optional streaming & music apps:** Netflix is often already pre-installed by Peloton (do not reinstall it); **SmartTube**, **Prime Video**, and **Spotify** work well without Google Play Services (official Google apps like YouTube Music require Play Services and won't sign in natively). Only install official/user-requested APKs; never guess sketchy APK mirrors.
+2. **Optional streaming & music apps:** Netflix is often already pre-installed by Peloton (do not reinstall it); **SmartTube**, **Prime Video**, and **Spotify** work well without Google Play Services (official Google apps like YouTube Music require Play Services and won't sign in natively). Only install official/user-requested APKs; never guess sketchy APK mirrors.
+3. **Home shelf layout:** Bike Studio defaults to a clean 3-app shelf (Grupetto, Netflix, SmartTube) alongside OpenRide and All Apps; the user can swap tiles or switch to a 5-app grid anytime right on the bike via **Customize**.
 
 ### 4. Build (or Download) & Install Bike Studio
 If building from source (requires JDK 17 + Android SDK):
@@ -41,7 +41,7 @@ If building from source (requires JDK 17 + Android SDK):
 ./gradlew :app:testDebugUnitTest :app:assembleDebug
 ./scripts/bikestudio-ctl [-s <serial>] install app/build/outputs/apk/debug/app-debug.apk
 ```
-Install OpenRide and Grupetto APKs with `adb [-s <serial>] install -r <apk>`.
+Install OpenRide, Grupetto, and AfferFree APKs with `adb [-s <serial>] install -r <apk>` (or let the user install them directly from Bike Studio's **Updates** screen once Bike Studio is running).
 
 ### 5. Set Bike Studio as Default Home
 You can set default Home directly on Android 10+ (or guide the user via Home Settings):
@@ -50,7 +50,7 @@ adb [-s <serial>] shell cmd package set-home-activity io.github.jimbasilio.bikes
 ```
 If `set-home-activity` is rejected on an older firmware, open Android Home Settings on the bike (`adb shell am start -a android.settings.HOME_SETTINGS`) and ask the user to tap **Bike Studio → Always**.
 
-Verify with `doctor --json` that `"default_home"` starts with `io.github.jimbasilio.bikestudio/`.
+Verify with `--json doctor` that `"default_home"` starts with `io.github.jimbasilio.bikestudio/`.
 
 ### 6. Disable the Peloton Sign-In Prompt & Netflix Floating Mini-Window
 On stock firmware, `com.peloton.activity` listens for idle screen-off events (~30 min) and launches the Peloton sign-in screen behind the sleeping display. Also, if Netflix (`com.netflix.mediaclient`) is already present on the bike (Peloton ships it on newer firmware — do not uninstall or reinstall it), Android's Picture-in-Picture mini-window can float over Bike Studio and Grupetto when pressing Home. Once Bike Studio is confirmed as default Home:
@@ -61,10 +61,10 @@ On stock firmware, `com.peloton.activity` listens for idle screen-off events (~3
 
 ### 7. Post-Setup Orientation for the User
 Tell the user clearly:
-- Press the Home button to confirm Bike Studio opens with a green **All set** pill at the top.
+- Press the Home button to confirm Bike Studio opens with a green **Bike Status** pill at the top.
 - If they installed both OpenRide and Grupetto, advise turning off OpenRide's floating stats inside OpenRide Settings so they don't see duplicate metrics.
-- Mention that future updates (and 1-tap installs for missing core apps) for OpenRide, Grupetto, AfferFree, and Bike Studio can be managed right from the bike via the **Updates** button (after a one-time "Allow from this source" toggle in Android Settings).
-- Remind them they can switch back to the original Peloton Home screen anytime right on the bike (**Restore Peloton** button) or via `./scripts/bikestudio-ctl restore`.
+- Mention that future updates (and 1-tap installs for missing core apps) for OpenRide, Grupetto, AfferFree, and Bike Studio can be managed right from the bike via the **Updates** button (after a one-time "Allow from this source" toggle in Android Settings), and that if both OpenRide Standard and Beta are installed, they can switch which one **Take a Class** launches right inside **Updates**.
+- Remind them they can switch back to the original Peloton Home screen anytime right on the bike (**Bike Status → Restore Original Peloton Home**) or via `./scripts/bikestudio-ctl restore`.
 
 ---
 
@@ -76,6 +76,8 @@ This re-enables `com.peloton.activity` and `com.onepeloton.systempluginui` and o
 
 ## Development Checks
 Before committing changes to this repo:
-```bash
-./gradlew :app:testDebugUnitTest :app:assembleDebug
-```
+1. Run unit tests and a debug build:
+   ```bash
+   ./gradlew :app:testDebugUnitTest :app:assembleDebug
+   ```
+2. If any UI or user-facing flow changed, recapture README screenshots on a connected bike (`./scripts/capture-screenshots [-s <serial>]`) and sweep `README.md` + `AGENTS.md` so UI labels, commands, and onboarding notes stay accurate.

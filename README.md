@@ -9,7 +9,7 @@ When using a Peloton tablet with third-party riding apps, standard Android launc
 **Bike Studio** provides a clean, dedicated home screen tailored for the bike's display:
 - **Reversible, non-root setup:** no rooting, no permanent changes, and no factory reset needed to go back. You can return to stock Peloton right on the bike in two steps.
 - **Built around open-source riding apps:** launches [OpenRide](https://github.com/digitalducktape/OpenRide) for coached classes and pairs cleanly with [Grupetto](https://github.com/doudar/grupetto) for a live floating metrics bar and Bluetooth/ANT+ broadcast (Zwift, Garmin, Wahoo, smartwatches).
-- **Adaptive Home shelf:** automatically discovers installed streaming, music, and training apps (including Android TV apps), starts with a clean 2×2 shelf (**Grupetto**, **Netflix**, **SmartTube**, **All Apps**) that expands up to 5 favorites in **Customize** or via long-press on any tile.
+- **Adaptive Home shelf:** automatically discovers installed streaming, music, and training apps (including Android TV apps), starts with a clean 2×2 shelf (**Grupetto**, **Netflix**, **SmartTube**, **All Apps**) that expands up to 5 favorites using the in-place **Customize** grid editor.
 - **Bike Status & Restore Peloton:** checks whether Bike Studio is the default Home screen, monitors `/data` storage headroom (with a top-bar alert if space runs low), and includes a guided two-step flow to restore the original Peloton Home screen anytime.
 - **In-app Updates, Installs & Changelogs:** checks official GitHub Releases for core ride apps (**OpenRide**, **Grupetto**, **AfferFree**, and **Bike Studio**), shows combined release notes across every version you're behind, and lets you install missing core apps or update installed ones right from the bike—no computer needed after initial setup.
 
@@ -68,14 +68,14 @@ If you use an AI coding assistant (**Claude Code**, **Antigravity**, **Codex**, 
 
 Plug your laptop into the bike, open your AI agent, and paste:
 
-> Clone `https://github.com/jimbasilio/bike-studio`, read `AGENTS.md`, and help me set up my Peloton tablet without rooting it. Check the bike with `bikestudio-ctl doctor --json`, install Bike Studio plus the latest official releases of OpenRide, Grupetto, and AfferFree (if needed for my firmware), walk me through setting Bike Studio as the default Home screen, and disable the Peloton activation prompt so Bike Studio stays active after sleep/wake.
+> Clone `https://github.com/jimbasilio/bike-studio`, read `AGENTS.md`, and help me set up my Peloton tablet without rooting it. Check the bike with `bikestudio-ctl --json doctor`, install Bike Studio plus the latest official releases of OpenRide, Grupetto, and AfferFree (if needed for my firmware), walk me through setting Bike Studio as the default Home screen, and disable the Peloton activation prompt so Bike Studio stays active after sleep/wake.
 
 The agent will inspect your bike, install the apps, pause while you select **Bike Studio → Always** on the bike screen, disable the activation prompt only after verifying Home works, and give you the rollback command.
 
 ### Option B: Point-and-Click with OpenPelo (No Terminal)
 
 1. Download and run [OpenPelo](https://github.com/doudar/Openpelo) on your Mac or Windows PC.
-2. Use OpenPelo to install **OpenRide**, **Grupetto**, and the **Bike Studio** APK.
+2. Use OpenPelo to install **OpenRide**, **Grupetto**, **AfferFree** (if needed for your firmware), and the **Bike Studio** APK.
 3. On the bike, press **Home** (or open **Settings → Apps → Default apps → Home app**) and select **Bike Studio → Always**.
 4. *(Optional)* To keep Bike Studio active across sleep/wake without the Peloton activation prompt reappearing, run one command from your computer:
    ```bash

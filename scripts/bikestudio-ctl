@@ -226,16 +226,18 @@ run_restore() {
   echo "Restored Peloton packages and opened Home Screen settings on the bike. Choose Peloton -> Always."
 }
 
+POSITIONAL=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -s) SERIAL="$2"; shift 2 ;;
     --dry-run) DRY_RUN=1; shift ;;
     --json) JSON_OUT=1; shift ;;
     -h|--help) usage; exit 0 ;;
-    *) break ;;
+    *) POSITIONAL+=("$1"); shift ;;
   esac
 done
 
+set -- "${POSITIONAL[@]}"
 CMD="${1:-}"
 shift || true
 
