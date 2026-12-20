@@ -16,21 +16,39 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.transition.TransitionManager
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextClock
 import android.widget.TextView
 import android.widget.Toast
 import java.util.concurrent.Executors
+
+private sealed class EditState {
+    object None : EditState()
+    object Browsing : EditState()
+    data class Selected(val slot: Int) : EditState()
+    data class Picking(val slot: Int) : EditState()
+    data class Swapping(val fromSlot: Int) : EditState()
+}
 
 class StudioActivity : Activity() {
     private lateinit var prefs: StudioPreferences
     private lateinit var apkInstaller: ApkInstaller
     private val updateExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    private var rootPage: LinearLayout? = null
+    private var headerSlot: FrameLayout? = null
+    private var normalHeader: LinearLayout? = null
+    private var editHeader: LinearLayout? = null
+    private var footerSlot: FrameLayout? = null
+    private var normalFooter: LinearLayout? = null
+    private var editFooter: LinearLayout? = null
 
     private var flywheel: FlywheelView? = null
     private var healthPill: TextView? = null
@@ -40,9 +58,12 @@ class StudioActivity : Activity() {
     private var shelfContainer: LinearLayout? = null
     private var undoBar: LinearLayout? = null
     private var undoMessage: TextView? = null
-    private var undoPreviousPins: List<String>? = null
-    private var undoHadCustomPins: Boolean = false
+    private var undoPreviousConfig: HomeConfig? = null
+    private var undoHadCustomConfig: Boolean = false
     private val hideUndoRunnable = Runnable { dismissUndoBar() }
+
+    private var editState: EditState = EditState.None
+    private var draftConfig: HomeConfig? = null
 
     private var installedApps: List<InstalledApp> = emptyList()
     private var healthReport: BikeHealthReport? = null
@@ -163,7 +184,16 @@ class StudioActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        // Stay on the HOME launcher when Back is pressed.
+        when (editState) {
+            is EditState.Picking, is EditState.Swapping, is EditState.Selected -> {
+                editState = EditState.Browsing
+                renderCustomizeUi(animate = true)
+            }
+            is EditState.Browsing -> exitCustomize(save = false)
+            is EditState.None -> {
+                // Stay on the HOME launcher when Back is pressed.
+            }
+        }
     }
 
     private fun buildMainLayout() {
@@ -179,8 +209,9 @@ class StudioActivity : Activity() {
                 intArrayOf(StudioTheme.BG_TOP, StudioTheme.BG_MID, StudioTheme.BG_BOT),
             )
         }
+        rootPage = page
 
-        // Top hardware / status header (single entry point per destination)
+        // Top hardware / status header (swaps cleanly to Customize toolbar in edit mode)
         val header = StudioTheme.row(this)
         val brand = StudioTheme.label(this, "BIKE STUDIO", 20f, StudioTheme.LAVENDER, bold = true).apply {
             letterSpacing = 0.19f
@@ -228,7 +259,17 @@ class StudioActivity : Activity() {
             format24Hour = "EEE, MMM d  ·  HH:mm"
         }
         header.addView(clock, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(this, 50)))
-        page.addView(header)
+        normalHeader = header
+
+        val editHdr = StudioTheme.row(this).apply { visibility = View.GONE }
+        editHeader = editHdr
+
+        val hdrSlot = FrameLayout(this).apply {
+            addView(header, FrameLayout.LayoutParams(-1, -2))
+            addView(editHdr, FrameLayout.LayoutParams(-1, -2))
+        }
+        headerSlot = hdrSlot
+        page.addView(hdrSlot)
 
         // Main two-zone grid: Left Ride Hero (~60%) + Right Pinned App Shelf (~40%)
         val grid = StudioTheme.row(this).apply {
@@ -255,7 +296,7 @@ class StudioActivity : Activity() {
             },
         )
 
-        // Clean bottom footer above HUD safe zone (with left-aligned Undo banner when an app is removed)
+        // Clean bottom footer above HUD safe zone (swaps to contextual edit bar in Customize mode)
         val footer = StudioTheme.row(this)
 
         undoBar = StudioTheme.row(this).apply {
@@ -282,12 +323,12 @@ class StudioActivity : Activity() {
             background = StudioTheme.surface(this@StudioActivity, StudioTheme.YELLOW, StudioTheme.YELLOW, StudioTheme.YELLOW, 12)
             setPadding(StudioTheme.dp(this@StudioActivity, 16), 0, StudioTheme.dp(this@StudioActivity, 16), 0)
             StudioTheme.bindTouch(this@StudioActivity, this, 12) {
-                val prev = undoPreviousPins
+                val prev = undoPreviousConfig
                 if (prev != null) {
-                    if (undoHadCustomPins) {
-                        prefs.setPinnedPackages(prev)
+                    if (undoHadCustomConfig) {
+                        prefs.saveHomeConfig(prev)
                     } else {
-                        prefs.clearCustomPins()
+                        prefs.clearCustomHomeConfig()
                     }
                     dismissUndoBar()
                     refreshState()
@@ -302,9 +343,19 @@ class StudioActivity : Activity() {
         footer.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
 
         footer.addView(footerTool("Customize", subtle = true) {
-            StudioDialogs.showCustomize(this, prefs, installedApps) { refreshState() }
+            enterCustomize()
         })
-        page.addView(footer)
+        normalFooter = footer
+
+        val editFtr = StudioTheme.row(this).apply { visibility = View.GONE }
+        editFooter = editFtr
+
+        val ftrSlot = FrameLayout(this).apply {
+            addView(footer, FrameLayout.LayoutParams(-1, -2))
+            addView(editFtr, FrameLayout.LayoutParams(-1, -2))
+        }
+        footerSlot = ftrSlot
+        page.addView(ftrSlot)
 
         setContentView(page)
     }
@@ -334,15 +385,516 @@ class StudioActivity : Activity() {
             )
         }
 
-        rebuildHero(report)
+        if (editState == EditState.None) {
+            rebuildHero(report)
+            rebuildShelf()
+        } else {
+            renderCustomizeUi(animate = false)
+        }
+    }
+
+    private fun enterCustomize(initialPickingSlot: Int? = null) {
+        dismissUndoBar()
+        draftConfig = currentHomeConfig()
+        editState = if (initialPickingSlot != null) EditState.Picking(initialPickingSlot) else EditState.Browsing
+        renderCustomizeUi(animate = true)
+    }
+
+    private fun exitCustomize(save: Boolean) {
+        if (save) {
+            draftConfig?.let { prefs.saveHomeConfig(it) }
+        }
+        draftConfig = null
+        editState = EditState.None
+        rootPage?.let { TransitionManager.beginDelayedTransition(it) }
+        normalHeader?.visibility = View.VISIBLE
+        editHeader?.visibility = View.GONE
+        normalFooter?.visibility = View.VISIBLE
+        editFooter?.visibility = View.GONE
+        heroContainer?.alpha = 1f
+        healthReport?.let { rebuildHero(it) }
         rebuildShelf()
     }
 
-    private fun rebuildHero(report: BikeHealthReport) {
+    private fun renderCustomizeUi(animate: Boolean) {
+        val config = draftConfig ?: currentHomeConfig().also { draftConfig = it }
+        if (animate) {
+            rootPage?.let { TransitionManager.beginDelayedTransition(it) }
+        }
+        normalHeader?.visibility = View.GONE
+        editHeader?.visibility = View.VISIBLE
+        normalFooter?.visibility = View.GONE
+        editFooter?.visibility = View.VISIBLE
+
+        rebuildEditHeader(config)
+        val picking = editState as? EditState.Picking
+        if (picking != null) {
+            heroContainer?.alpha = 1f
+            rebuildHeroAppPicker(picking.slot, config)
+        } else {
+            healthReport?.let { rebuildHero(it, lockedForEdit = true) }
+        }
+        rebuildEditShelf(config)
+        rebuildEditFooter(config)
+    }
+
+    private fun rebuildEditHeader(config: HomeConfig) {
+        val bar = editHeader ?: return
+        bar.removeAllViews()
+
+        val titleCol = StudioTheme.column(this)
+        titleCol.addView(StudioTheme.label(this, "Customize Home", 22f, StudioTheme.WHITE, bold = true))
+        val hint = when (val st = editState) {
+            is EditState.Browsing -> "Tap any tile to change it, or pick 3 apps / 5 apps."
+            is EditState.Selected -> "Choose an action below, or tap another tile."
+            is EditState.Picking -> "Choose an app on the left for the highlighted spot."
+            is EditState.Swapping -> {
+                val byPkg = installedApps.associateBy { it.packageName }
+                val label = config.slots.getOrNull(st.fromSlot)?.let { byPkg[it]?.label } ?: "this app"
+                "Tap any other spot to move or swap $label."
+            }
+            is EditState.None -> ""
+        }
+        titleCol.addView(StudioTheme.label(this, hint, 14f, StudioTheme.MUTED, singleLine = true))
+        bar.addView(titleCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+        // Explicit 3-app (2x2) vs 5-app (2x3) layout switcher — zero magic reflow
+        val layoutRow = StudioTheme.row(this).apply {
+            background = StudioTheme.surface(this@StudioActivity, StudioTheme.TOOL_TOP, StudioTheme.TOOL_BOT, StudioTheme.TOOL_STROKE, 14)
+            setPadding(StudioTheme.dp(this@StudioActivity, 4), StudioTheme.dp(this@StudioActivity, 4), StudioTheme.dp(this@StudioActivity, 4), StudioTheme.dp(this@StudioActivity, 4))
+        }
+        for (layout in HomeLayout.values()) {
+            val active = config.layout == layout
+            val glyph = if (layout == HomeLayout.THREE_APPS) "⊞  " else "▦  "
+            val seg = StudioTheme.label(
+                this,
+                "$glyph${layout.label}",
+                15f,
+                if (active) StudioTheme.INK else StudioTheme.SUBTITLE,
+                bold = true,
+            ).apply {
+                gravity = Gravity.CENTER
+                background = if (active) {
+                    StudioTheme.surface(this@StudioActivity, StudioTheme.LAVENDER, StudioTheme.LAVENDER, StudioTheme.LAVENDER, 10)
+                } else {
+                    null
+                }
+                setPadding(StudioTheme.dp(this@StudioActivity, 16), 0, StudioTheme.dp(this@StudioActivity, 16), 0)
+            }
+            StudioTheme.bindTouch(this, seg, 10) {
+                if (config.layout != layout) {
+                    draftConfig = config.copy(layout = layout)
+                    editState = EditState.Browsing
+                    renderCustomizeUi(animate = true)
+                }
+            }
+            layoutRow.addView(seg, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(this, 38)))
+        }
+        bar.addView(
+            layoutRow,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(this, 46)).apply {
+                rightMargin = StudioTheme.dp(this@StudioActivity, 16)
+            },
+        )
+
+        val cancelBtn = headerPill("Cancel", StudioTheme.SUBTITLE) { exitCustomize(save = false) }
+        bar.addView(
+            cancelBtn,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(this, 46)).apply {
+                rightMargin = StudioTheme.dp(this@StudioActivity, 10)
+            },
+        )
+
+        val saveBtn = StudioTheme.label(this, "Save", 17f, StudioTheme.INK, bold = true).apply {
+            gravity = Gravity.CENTER
+            background = StudioTheme.surface(this@StudioActivity, StudioTheme.YELLOW, StudioTheme.YELLOW, StudioTheme.YELLOW, 14)
+            setPadding(StudioTheme.dp(this@StudioActivity, 24), 0, StudioTheme.dp(this@StudioActivity, 24), 0)
+        }
+        StudioTheme.bindTouch(this, saveBtn, 14) { exitCustomize(save = true) }
+        bar.addView(saveBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(this, 46)))
+    }
+
+    private fun rebuildHeroAppPicker(targetSlot: Int, config: HomeConfig) {
+        val hero = heroContainer ?: return
+        flywheel?.setAnimating(false)
+        hero.removeAllViews()
+        hero.setOnClickListener(null)
+        hero.isClickable = false
+        hero.foreground = null
+
+        val panel = StudioTheme.column(this).apply {
+            setPadding(
+                StudioTheme.dp(this@StudioActivity, 28),
+                StudioTheme.dp(this@StudioActivity, 24),
+                StudioTheme.dp(this@StudioActivity, 28),
+                StudioTheme.dp(this@StudioActivity, 24),
+            )
+        }
+
+        val top = StudioTheme.row(this).apply {
+            setPadding(0, 0, 0, StudioTheme.dp(this@StudioActivity, 16))
+        }
+        val titleCol = StudioTheme.column(this)
+        titleCol.addView(StudioTheme.label(this, "Choose an app", 26f, StudioTheme.WHITE, bold = true))
+        titleCol.addView(
+            StudioTheme.label(this, "Tap an app to put it in the highlighted spot.", 15f, StudioTheme.MUTED).apply {
+                setPadding(0, StudioTheme.dp(this@StudioActivity, 2), 0, 0)
+            },
+        )
+        top.addView(titleCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+        val closePicker = StudioTheme.label(this, "✕", 18f, StudioTheme.WHITE, bold = true).apply {
+            gravity = Gravity.CENTER
+            background = StudioTheme.surface(this@StudioActivity, StudioTheme.TOOL_TOP, StudioTheme.TOOL_BOT, StudioTheme.TOOL_STROKE, 14)
+        }
+        StudioTheme.bindTouch(this, closePicker, 14) {
+            editState = EditState.Browsing
+            renderCustomizeUi(animate = true)
+        }
+        top.addView(closePicker, LinearLayout.LayoutParams(StudioTheme.dp(this, 46), StudioTheme.dp(this, 46)))
+        panel.addView(top)
+
+        val visibleUsed = config.visibleSlots()
+            .mapIndexedNotNull { idx, pkg -> if (idx != targetSlot) pkg else null }
+            .toSet()
+        val candidates = AppCatalog.shelfCandidates(installedApps, excludePackages = visibleUsed)
+
+        val scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = true }
+        val listCol = StudioTheme.column(this)
+
+        if (candidates.isEmpty()) {
+            listCol.addView(
+                StudioTheme.label(this, "Every eligible app is already on your Home screen.", 18f, StudioTheme.MUTED).apply {
+                    setPadding(0, StudioTheme.dp(this@StudioActivity, 20), 0, 0)
+                },
+            )
+        } else {
+            val cols = 3
+            candidates.chunked(cols).forEach { chunk ->
+                val row = StudioTheme.row(this)
+                for (i in 0 until cols) {
+                    val lp = LinearLayout.LayoutParams(0, StudioTheme.dp(this, 108), 1f).apply {
+                        if (i > 0) leftMargin = StudioTheme.dp(this@StudioActivity, 12)
+                        bottomMargin = StudioTheme.dp(this@StudioActivity, 12)
+                    }
+                    if (i < chunk.size) {
+                        val app = chunk[i]
+                        val card = StudioTheme.column(this).apply {
+                            gravity = Gravity.CENTER_VERTICAL
+                            background = StudioTheme.surface(
+                                this@StudioActivity,
+                                StudioTheme.CARD_TOP,
+                                StudioTheme.CARD_BOT,
+                                StudioTheme.CARD_STROKE,
+                                18,
+                            )
+                            setPadding(
+                                StudioTheme.dp(this@StudioActivity, 16),
+                                StudioTheme.dp(this@StudioActivity, 12),
+                                StudioTheme.dp(this@StudioActivity, 14),
+                                StudioTheme.dp(this@StudioActivity, 12),
+                            )
+                        }
+                        if (app.icon != null) {
+                            card.addView(
+                                ImageView(this).apply { setImageDrawable(app.icon) },
+                                LinearLayout.LayoutParams(StudioTheme.dp(this, 40), StudioTheme.dp(this, 40)).apply {
+                                    bottomMargin = StudioTheme.dp(this@StudioActivity, 8)
+                                },
+                            )
+                        }
+                        card.addView(StudioTheme.label(this, app.label, 17f, app.accentColor, bold = true, singleLine = true))
+                        StudioTheme.bindTouch(this, card, 18) {
+                            draftConfig = config.withSlot(targetSlot, app.packageName)
+                            editState = EditState.Browsing
+                            renderCustomizeUi(animate = true)
+                        }
+                        row.addView(card, lp)
+                    } else {
+                        row.addView(View(this), lp)
+                    }
+                }
+                listCol.addView(row)
+            }
+        }
+        scroll.addView(listCol)
+        panel.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        hero.addView(panel, FrameLayout.LayoutParams(-1, -1))
+    }
+
+    private fun rebuildEditShelf(config: HomeConfig) {
+        val shelf = shelfContainer ?: return
+        shelf.removeAllViews()
+
+        val byPkg = installedApps.associateBy { it.packageName }
+        val compactGrid = config.layout == HomeLayout.THREE_APPS
+        val cells = mutableListOf<View>()
+
+        config.visibleSlots().forEachIndexed { slotIdx, pkg ->
+            val app = pkg?.let { byPkg[it] }
+            cells.add(editableSlotTile(slotIdx, app, large = compactGrid, config = config))
+        }
+        cells.add(allAppsTile(large = compactGrid, lockedForEdit = true))
+
+        val rows = cells.chunked(2)
+        rows.forEachIndexed { rIdx, pair ->
+            val row = StudioTheme.row(this)
+            pair.forEachIndexed { cIdx, tile ->
+                val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+                    if (cIdx > 0) leftMargin = StudioTheme.dp(this@StudioActivity, 16)
+                }
+                row.addView(tile, lp)
+            }
+            val rowLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f).apply {
+                if (rIdx < rows.lastIndex) bottomMargin = StudioTheme.dp(this@StudioActivity, 16)
+            }
+            shelf.addView(row, rowLp)
+        }
+    }
+
+    private fun editableSlotTile(
+        slotIdx: Int,
+        app: InstalledApp?,
+        large: Boolean,
+        config: HomeConfig,
+    ): FrameLayout {
+        val st = editState
+        val isSelected = (st is EditState.Selected && st.slot == slotIdx) ||
+            (st is EditState.Picking && st.slot == slotIdx) ||
+            (st is EditState.Swapping && st.fromSlot == slotIdx)
+        val isSwapTarget = st is EditState.Swapping && st.fromSlot != slotIdx
+
+        val wrapper = FrameLayout(this)
+
+        if (app == null) {
+            val strokeColor = when {
+                isSelected -> StudioTheme.YELLOW
+                isSwapTarget -> StudioTheme.CYAN
+                else -> StudioTheme.PURPLE
+            }
+            val labelText = when {
+                st is EditState.Picking && st.slot == slotIdx -> "＋  Add here"
+                isSwapTarget -> "⇄  Move here"
+                else -> "＋  Add app"
+            }
+            val labelColor = when {
+                isSelected -> StudioTheme.YELLOW
+                isSwapTarget -> StudioTheme.CYAN
+                else -> StudioTheme.LAVENDER
+            }
+            val emptyCard = StudioTheme.column(this).apply {
+                gravity = Gravity.CENTER
+                background = StudioTheme.dashedSurface(
+                    this@StudioActivity,
+                    if (isSelected) StudioTheme.HERO_TOP else StudioTheme.TOOL_TOP,
+                    StudioTheme.TOOL_BOT,
+                    strokeColor,
+                    24,
+                    strokeDp = 2,
+                )
+                addView(
+                    StudioTheme.label(this@StudioActivity, labelText, if (large) 20f else 18f, labelColor, bold = true).apply {
+                        gravity = Gravity.CENTER
+                    },
+                )
+            }
+            wrapper.addView(emptyCard, FrameLayout.LayoutParams(-1, -1))
+        } else {
+            val borderColor = when {
+                isSelected -> StudioTheme.YELLOW
+                isSwapTarget -> StudioTheme.CYAN
+                else -> StudioTheme.CARD_STROKE
+            }
+            val borderWidth = if (isSelected || isSwapTarget) 2 else 1
+            val content = buildAppTileVisual(app, large, borderColor, borderWidth, selectedTint = isSelected)
+            wrapper.addView(content, FrameLayout.LayoutParams(-1, -1))
+
+            val badgeText = when {
+                st is EditState.Swapping && st.fromSlot == slotIdx -> "✓"
+                isSwapTarget -> "⇄"
+                isSelected -> "✓"
+                else -> "✎"
+            }
+            val badgeColor = when {
+                isSelected -> StudioTheme.YELLOW
+                isSwapTarget -> StudioTheme.CYAN
+                else -> StudioTheme.LAVENDER
+            }
+            val badge = StudioTheme.label(this, badgeText, 14f, badgeColor, bold = true).apply {
+                gravity = Gravity.CENTER
+                background = StudioTheme.surface(this@StudioActivity, StudioTheme.TOOL_TOP, StudioTheme.TOOL_BOT, borderColor, 10)
+            }
+            wrapper.addView(
+                badge,
+                FrameLayout.LayoutParams(StudioTheme.dp(this, 30), StudioTheme.dp(this, 30), Gravity.TOP or Gravity.END).apply {
+                    topMargin = StudioTheme.dp(this@StudioActivity, 12)
+                    rightMargin = StudioTheme.dp(this@StudioActivity, 12)
+                },
+            )
+        }
+
+        StudioTheme.bindTouch(this, wrapper, 24) {
+            when (val cur = editState) {
+                is EditState.Swapping -> {
+                    if (cur.fromSlot == slotIdx) {
+                        editState = EditState.Browsing
+                    } else {
+                        draftConfig = config.swapSlots(cur.fromSlot, slotIdx)
+                        editState = EditState.Browsing
+                    }
+                    renderCustomizeUi(animate = true)
+                }
+                is EditState.Selected -> {
+                    editState = when {
+                        cur.slot == slotIdx -> EditState.Browsing
+                        app == null -> EditState.Picking(slotIdx)
+                        else -> EditState.Selected(slotIdx)
+                    }
+                    renderCustomizeUi(animate = true)
+                }
+                is EditState.Picking -> {
+                    editState = if (cur.slot == slotIdx) EditState.Browsing else EditState.Picking(slotIdx)
+                    renderCustomizeUi(animate = true)
+                }
+                is EditState.Browsing -> {
+                    editState = if (app == null) EditState.Picking(slotIdx) else EditState.Selected(slotIdx)
+                    renderCustomizeUi(animate = true)
+                }
+                is EditState.None -> Unit
+            }
+        }
+        return wrapper
+    }
+
+    private fun rebuildEditFooter(config: HomeConfig) {
+        val bar = editFooter ?: return
+        bar.removeAllViews()
+
+        val byPkg = installedApps.associateBy { it.packageName }
+        when (val st = editState) {
+            is EditState.Selected -> {
+                val app = config.slots.getOrNull(st.slot)?.let { byPkg[it] }
+                val actionCard = StudioTheme.row(this).apply {
+                    background = StudioTheme.surface(
+                        this@StudioActivity,
+                        StudioTheme.CARD_TOP,
+                        StudioTheme.CARD_BOT,
+                        StudioTheme.YELLOW,
+                        18,
+                        strokeDp = 2,
+                    )
+                    setPadding(
+                        StudioTheme.dp(this@StudioActivity, 20),
+                        StudioTheme.dp(this@StudioActivity, 8),
+                        StudioTheme.dp(this@StudioActivity, 14),
+                        StudioTheme.dp(this@StudioActivity, 8),
+                    )
+                }
+                if (app?.icon != null) {
+                    actionCard.addView(
+                        ImageView(this).apply { setImageDrawable(app.icon) },
+                        LinearLayout.LayoutParams(StudioTheme.dp(this, 34), StudioTheme.dp(this, 34)).apply {
+                            rightMargin = StudioTheme.dp(this@StudioActivity, 12)
+                        },
+                    )
+                }
+                actionCard.addView(
+                    StudioTheme.label(this, app?.label ?: "Selected tile", 18f, StudioTheme.WHITE, bold = true, singleLine = true),
+                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+                )
+
+                val replaceBtn = editActionPill("Replace app", StudioTheme.YELLOW, StudioTheme.INK) {
+                    editState = EditState.Picking(st.slot)
+                    renderCustomizeUi(animate = true)
+                }
+                actionCard.addView(replaceBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(this, 44)).apply {
+                    rightMargin = StudioTheme.dp(this@StudioActivity, 10)
+                })
+
+                val swapBtn = editActionPill("⇄  Swap", StudioTheme.TOOL_TOP, StudioTheme.CYAN) {
+                    editState = EditState.Swapping(st.slot)
+                    renderCustomizeUi(animate = true)
+                }
+                actionCard.addView(swapBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(this, 44)).apply {
+                    rightMargin = StudioTheme.dp(this@StudioActivity, 10)
+                })
+
+                val removeBtn = editActionPill("Remove", StudioTheme.TOOL_TOP, StudioTheme.RED) {
+                    draftConfig = config.withSlot(st.slot, null)
+                    editState = EditState.Browsing
+                    renderCustomizeUi(animate = true)
+                }
+                actionCard.addView(removeBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(this, 44)).apply {
+                    rightMargin = StudioTheme.dp(this@StudioActivity, 10)
+                })
+
+                val closeBtn = editActionPill("✕", StudioTheme.TOOL_TOP, StudioTheme.MUTED) {
+                    editState = EditState.Browsing
+                    renderCustomizeUi(animate = true)
+                }
+                actionCard.addView(closeBtn, LinearLayout.LayoutParams(StudioTheme.dp(this, 44), StudioTheme.dp(this, 44)))
+
+                bar.addView(actionCard, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, StudioTheme.dp(this, 60)))
+            }
+
+            is EditState.Swapping -> {
+                val label = config.slots.getOrNull(st.fromSlot)?.let { byPkg[it]?.label } ?: "tile"
+                bar.addView(
+                    StudioTheme.label(this, "⇄  Tap any other spot on the grid to place $label.", 16f, StudioTheme.CYAN, bold = true),
+                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+                )
+                bar.addView(
+                    editActionPill("Cancel swap", StudioTheme.TOOL_TOP, StudioTheme.WHITE) {
+                        editState = EditState.Browsing
+                        renderCustomizeUi(animate = true)
+                    },
+                    LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(this, 46)),
+                )
+            }
+
+            is EditState.Picking -> {
+                bar.addView(
+                    StudioTheme.label(this, "Tap an app on the left to put it in the highlighted spot.", 16f, StudioTheme.SUBTITLE),
+                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+                )
+                bar.addView(
+                    editActionPill("Back", StudioTheme.TOOL_TOP, StudioTheme.WHITE) {
+                        editState = EditState.Browsing
+                        renderCustomizeUi(animate = true)
+                    },
+                    LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(this, 46)),
+                )
+            }
+
+            else -> {
+                bar.addView(
+                    StudioTheme.label(this, "🔒  OpenRide stays on the left.  All Apps stays bottom-right.", 15f, StudioTheme.MUTED),
+                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+                )
+                bar.addView(footerTool("Reset to defaults", subtle = true) {
+                    draftConfig = HomeConfig.fromOrdered(AppCatalog.defaultPinned(installedApps), HomeLayout.THREE_APPS)
+                    editState = EditState.Browsing
+                    renderCustomizeUi(animate = true)
+                })
+            }
+        }
+    }
+
+    private fun editActionPill(text: String, bgColor: Int, textColor: Int, onClick: () -> Unit): TextView =
+        StudioTheme.label(this, text, 16f, textColor, bold = true).apply {
+            gravity = Gravity.CENTER
+            background = StudioTheme.surface(this@StudioActivity, bgColor, bgColor, StudioTheme.TOOL_STROKE, 14)
+            setPadding(StudioTheme.dp(this@StudioActivity, 18), 0, StudioTheme.dp(this@StudioActivity, 18), 0)
+            StudioTheme.bindTouch(this@StudioActivity, this, 14, onClick)
+        }
+
+    private fun rebuildHero(report: BikeHealthReport, lockedForEdit: Boolean = false) {
         val hero = heroContainer ?: return
         val existingWheel = flywheel ?: FlywheelView(this).also { flywheel = it }
         (existingWheel.parent as? FrameLayout)?.removeView(existingWheel)
         hero.removeAllViews()
+        hero.alpha = if (lockedForEdit) 0.55f else 1f
+        existingWheel.setAnimating(!lockedForEdit)
         hero.addView(existingWheel, FrameLayout.LayoutParams(-1, -1))
 
         val content = StudioTheme.column(this).apply {
@@ -432,7 +984,23 @@ class StudioActivity : Activity() {
         content.addView(actions)
 
         hero.addView(content, FrameLayout.LayoutParams(-1, -1))
-        if (openRidePkg != null) {
+        if (lockedForEdit) {
+            hero.setOnClickListener(null)
+            hero.isClickable = false
+            hero.foreground = null
+            val lockPill = StudioTheme.label(this, "🔒  Locked", 14f, StudioTheme.MUTED, bold = true).apply {
+                gravity = Gravity.CENTER
+                background = StudioTheme.surface(this@StudioActivity, StudioTheme.TOOL_TOP, StudioTheme.TOOL_BOT, StudioTheme.TOOL_STROKE, 12)
+                setPadding(StudioTheme.dp(this@StudioActivity, 14), StudioTheme.dp(this@StudioActivity, 6), StudioTheme.dp(this@StudioActivity, 14), StudioTheme.dp(this@StudioActivity, 6))
+            }
+            hero.addView(
+                lockPill,
+                FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply {
+                    topMargin = StudioTheme.dp(this@StudioActivity, 20)
+                    rightMargin = StudioTheme.dp(this@StudioActivity, 22)
+                },
+            )
+        } else if (openRidePkg != null) {
             val launchName = if (activeVariant == OpenRideVariant.BETA) "OpenRide Beta" else "OpenRide"
             StudioTheme.bindTouch(this, hero, 30) {
                 launchPackage(openRidePkg, "dev.digitalducktape.openride.MainActivity", launchName)
@@ -444,30 +1012,22 @@ class StudioActivity : Activity() {
         val shelf = shelfContainer ?: return
         shelf.removeAllViews()
 
+        val config = currentHomeConfig()
         val byPkg = installedApps.associateBy { it.packageName }
-        val pinnedPkgs = if (prefs.hasCustomPins()) {
-            prefs.pinnedPackages().filter { byPkg.containsKey(it) }
-        } else {
-            AppCatalog.defaultPinned(installedApps)
-        }
-        val pinnedApps = pinnedPkgs.mapNotNull { byPkg[it] }.take(StudioPreferences.MAX_PINS)
+        val compactGrid = config.layout == HomeLayout.THREE_APPS
 
-        // Adaptive grid: 2x2 (up to 3 pinned apps + All Apps) by default; expands to 2x3 when 4-5 apps are pinned.
-        val compactGrid = pinnedApps.size <= 3
-        val slots = mutableListOf<View>()
-        for (app in pinnedApps) {
-            slots.add(appGridTile(app, large = compactGrid))
+        val cells = mutableListOf<View>()
+        config.visibleSlots().forEachIndexed { slotIdx, pkg ->
+            val app = pkg?.let { byPkg[it] }
+            if (app != null) {
+                cells.add(appGridTile(app, slotIdx, large = compactGrid))
+            } else {
+                cells.add(emptyHomeSlotTile(slotIdx, large = compactGrid))
+            }
         }
-        if (slots.isEmpty()) {
-            slots.add(addPinPlaceholderTile())
-        }
-        slots.add(allAppsTile(large = compactGrid))
+        cells.add(allAppsTile(large = compactGrid, lockedForEdit = false))
 
-        val rows = if (slots.size <= 2) {
-            slots.map { listOf(it) }
-        } else {
-            slots.chunked(2)
-        }
+        val rows = cells.chunked(2)
         rows.forEachIndexed { rIdx, pair ->
             val row = StudioTheme.row(this)
             pair.forEachIndexed { cIdx, tile ->
@@ -483,16 +1043,24 @@ class StudioActivity : Activity() {
         }
     }
 
-    private fun appGridTile(app: InstalledApp, large: Boolean): LinearLayout {
+    private fun buildAppTileVisual(
+        app: InstalledApp,
+        large: Boolean,
+        strokeColor: Int = StudioTheme.CARD_STROKE,
+        strokeDp: Int = 1,
+        selectedTint: Boolean = false,
+    ): LinearLayout {
+        val topBg = if (selectedTint) StudioTheme.HERO_TOP else StudioTheme.CARD_TOP
         if (large) {
             val tile = StudioTheme.column(this).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 background = StudioTheme.surface(
                     this@StudioActivity,
-                    StudioTheme.CARD_TOP,
+                    topBg,
                     StudioTheme.CARD_BOT,
-                    StudioTheme.CARD_STROKE,
+                    strokeColor,
                     24,
+                    strokeDp = strokeDp,
                 )
                 setPadding(
                     StudioTheme.dp(this@StudioActivity, 26),
@@ -518,15 +1086,6 @@ class StudioActivity : Activity() {
                     },
                 )
             }
-            StudioTheme.bindTouch(this, tile, 24) {
-                val intent = AppCatalog.launchIntent(packageManager, app)
-                if (intent != null) {
-                    openIntent(intent, app.label)
-                } else {
-                    Toast.makeText(this, "${app.label} couldn't open", Toast.LENGTH_SHORT).show()
-                }
-            }
-            StudioTheme.bindLongPress(tile) { openTileQuickActions(app) }
             return tile
         }
 
@@ -534,10 +1093,11 @@ class StudioActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             background = StudioTheme.surface(
                 this@StudioActivity,
-                StudioTheme.CARD_TOP,
+                topBg,
                 StudioTheme.CARD_BOT,
-                StudioTheme.CARD_STROKE,
+                strokeColor,
                 24,
+                strokeDp = strokeDp,
             )
             setPadding(
                 StudioTheme.dp(this@StudioActivity, 20),
@@ -562,6 +1122,11 @@ class StudioActivity : Activity() {
             }
         }
         tile.addView(textCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        return tile
+    }
+
+    private fun appGridTile(app: InstalledApp, slotIdx: Int, large: Boolean): LinearLayout {
+        val tile = buildAppTileVisual(app, large)
         StudioTheme.bindTouch(this, tile, 24) {
             val intent = AppCatalog.launchIntent(packageManager, app)
             if (intent != null) {
@@ -570,51 +1135,64 @@ class StudioActivity : Activity() {
                 Toast.makeText(this, "${app.label} couldn't open", Toast.LENGTH_SHORT).show()
             }
         }
-        StudioTheme.bindLongPress(tile) { openTileQuickActions(app) }
+        StudioTheme.bindLongPress(tile) { openTileQuickActions(app, slotIdx) }
         return tile
     }
 
-    private fun openTileQuickActions(app: InstalledApp) {
-        val currentPins = currentPinnedPackages()
-        val replacements = installedApps.filter { candidate ->
-            candidate.packageName !in currentPins &&
-                candidate.packageName != AppCatalog.PKG_OPENRIDE &&
-                candidate.packageName != AppCatalog.PKG_OPENRIDE_BETA &&
-                candidate.category != AppCategory.TOOLS
+    private fun emptyHomeSlotTile(slotIdx: Int, large: Boolean): LinearLayout =
+        StudioTheme.column(this).apply {
+            gravity = Gravity.CENTER
+            background = StudioTheme.dashedSurface(
+                this@StudioActivity,
+                StudioTheme.TOOL_TOP,
+                StudioTheme.TOOL_BOT,
+                StudioTheme.TOOL_STROKE,
+                24,
+                strokeDp = 1,
+            )
+            addView(
+                StudioTheme.label(this@StudioActivity, "＋  Add app", if (large) 19f else 17f, StudioTheme.MUTED, bold = true).apply {
+                    gravity = Gravity.CENTER
+                },
+            )
+            StudioTheme.bindTouch(this@StudioActivity, this, 24) {
+                enterCustomize(initialPickingSlot = slotIdx)
+            }
         }
+
+    private fun openTileQuickActions(app: InstalledApp, slotIdx: Int) {
+        val current = currentHomeConfig()
+        val used = current.visibleSlots().filterNotNull().toSet()
+        val replacements = AppCatalog.shelfCandidates(installedApps, excludePackages = used)
+            .filter { it.category != AppCategory.TOOLS }
         StudioDialogs.showTileQuickActions(
             activity = this,
             app = app,
             replacements = replacements,
             onReplace = { replacement ->
-                val updated = AppCatalog.replacePinned(currentPins, app.packageName, replacement.packageName)
-                prefs.setPinnedPackages(updated)
+                prefs.saveHomeConfig(current.withSlot(slotIdx, replacement.packageName))
                 dismissUndoBar()
                 refreshState()
             },
             onRemove = {
-                val hadCustom = prefs.hasCustomPins()
-                val updated = AppCatalog.removePinned(currentPins, app.packageName)
-                prefs.setPinnedPackages(updated)
-                showUndoBar("Removed ${app.label} from Home", previousPins = currentPins, hadCustomPins = hadCustom)
+                val hadCustom = prefs.hasCustomHomeConfig()
+                prefs.saveHomeConfig(current.withSlot(slotIdx, null))
+                showUndoBar("Removed ${app.label} from Home", previousConfig = current, hadCustomConfig = hadCustom)
                 refreshState()
             },
         )
     }
 
-    private fun currentPinnedPackages(): List<String> {
-        val byPkg = installedApps.associateBy { it.packageName }
-        return if (prefs.hasCustomPins()) {
-            prefs.pinnedPackages().filter { byPkg.containsKey(it) }
-        } else {
-            AppCatalog.defaultPinned(installedApps)
-        }
+    private fun currentHomeConfig(): HomeConfig {
+        val defaults = AppCatalog.defaultPinned(installedApps)
+        val installedSet = installedApps.map { it.packageName }.toSet()
+        return prefs.loadHomeConfig(defaults).sanitized(installedSet)
     }
 
-    private fun showUndoBar(message: String, previousPins: List<String>, hadCustomPins: Boolean) {
+    private fun showUndoBar(message: String, previousConfig: HomeConfig, hadCustomConfig: Boolean) {
         mainHandler.removeCallbacks(hideUndoRunnable)
-        undoPreviousPins = previousPins
-        undoHadCustomPins = hadCustomPins
+        undoPreviousConfig = previousConfig
+        undoHadCustomConfig = hadCustomConfig
         undoMessage?.text = message
         undoBar?.visibility = View.VISIBLE
         mainHandler.postDelayed(hideUndoRunnable, 8_000L)
@@ -622,29 +1200,13 @@ class StudioActivity : Activity() {
 
     private fun dismissUndoBar() {
         mainHandler.removeCallbacks(hideUndoRunnable)
-        undoPreviousPins = null
+        undoPreviousConfig = null
         undoBar?.visibility = View.INVISIBLE
     }
 
-    private fun addPinPlaceholderTile(): LinearLayout =
-        StudioTheme.column(this).apply {
-            gravity = Gravity.CENTER
-            background = StudioTheme.surface(
-                this@StudioActivity,
-                StudioTheme.TOOL_TOP,
-                StudioTheme.TOOL_BOT,
-                StudioTheme.TOOL_STROKE,
-                24,
-            )
-            addView(StudioTheme.label(this@StudioActivity, "+  Pin App", 20f, StudioTheme.MUTED, bold = true))
-            StudioTheme.bindTouch(this@StudioActivity, this, 24) {
-                StudioDialogs.showCustomize(this@StudioActivity, prefs, installedApps) { refreshState() }
-            }
-        }
-
-    private fun allAppsTile(large: Boolean): LinearLayout {
-        if (large) {
-            return StudioTheme.column(this).apply {
+    private fun allAppsTile(large: Boolean, lockedForEdit: Boolean = false): View {
+        val inner: LinearLayout = if (large) {
+            StudioTheme.column(this).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 background = StudioTheme.surface(
                     this@StudioActivity,
@@ -673,49 +1235,63 @@ class StudioActivity : Activity() {
                         setPadding(0, StudioTheme.dp(this@StudioActivity, 2), 0, 0)
                     },
                 )
-                StudioTheme.bindTouch(this@StudioActivity, this, 24) {
-                    StudioDialogs.showAllApps(this@StudioActivity, installedApps) { app ->
-                        val intent = AppCatalog.launchIntent(packageManager, app)
-                        if (intent != null) openIntent(intent, app.label)
-                    }
+            }
+        } else {
+            StudioTheme.row(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                background = StudioTheme.surface(
+                    this@StudioActivity,
+                    StudioTheme.TOOL_TOP,
+                    StudioTheme.CARD_BOT,
+                    StudioTheme.TOOL_STROKE,
+                    24,
+                )
+                setPadding(
+                    StudioTheme.dp(this@StudioActivity, 20),
+                    StudioTheme.dp(this@StudioActivity, 12),
+                    StudioTheme.dp(this@StudioActivity, 16),
+                    StudioTheme.dp(this@StudioActivity, 12),
+                )
+                addView(
+                    StudioTheme.label(this@StudioActivity, "⊞", 32f, StudioTheme.MUTED, bold = true).apply {
+                        gravity = Gravity.CENTER
+                    },
+                    LinearLayout.LayoutParams(StudioTheme.dp(this@StudioActivity, 44), StudioTheme.dp(this@StudioActivity, 44)).apply {
+                        rightMargin = StudioTheme.dp(this@StudioActivity, 14)
+                    },
+                )
+                val textCol = StudioTheme.column(this@StudioActivity).apply {
+                    addView(StudioTheme.label(this@StudioActivity, "All Apps", 21f, StudioTheme.SUBTITLE, bold = true, singleLine = true))
+                    addView(StudioTheme.label(this@StudioActivity, "${installedApps.size} installed", 13f, StudioTheme.MUTED, singleLine = true))
                 }
+                addView(textCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             }
         }
 
-        return StudioTheme.row(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            background = StudioTheme.surface(
-                this@StudioActivity,
-                StudioTheme.TOOL_TOP,
-                StudioTheme.CARD_BOT,
-                StudioTheme.TOOL_STROKE,
-                24,
-            )
-            setPadding(
-                StudioTheme.dp(this@StudioActivity, 20),
-                StudioTheme.dp(this@StudioActivity, 12),
-                StudioTheme.dp(this@StudioActivity, 16),
-                StudioTheme.dp(this@StudioActivity, 12),
-            )
-            addView(
-                StudioTheme.label(this@StudioActivity, "⊞", 32f, StudioTheme.MUTED, bold = true).apply {
-                    gravity = Gravity.CENTER
-                },
-                LinearLayout.LayoutParams(StudioTheme.dp(this@StudioActivity, 44), StudioTheme.dp(this@StudioActivity, 44)).apply {
-                    rightMargin = StudioTheme.dp(this@StudioActivity, 14)
-                },
-            )
-            val textCol = StudioTheme.column(this@StudioActivity).apply {
-                addView(StudioTheme.label(this@StudioActivity, "All Apps", 21f, StudioTheme.SUBTITLE, bold = true, singleLine = true))
-                addView(StudioTheme.label(this@StudioActivity, "${installedApps.size} installed", 13f, StudioTheme.MUTED, singleLine = true))
-            }
-            addView(textCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            StudioTheme.bindTouch(this@StudioActivity, this, 24) {
+        if (!lockedForEdit) {
+            StudioTheme.bindTouch(this, inner, 24) {
                 StudioDialogs.showAllApps(this@StudioActivity, installedApps) { app ->
                     val intent = AppCatalog.launchIntent(packageManager, app)
                     if (intent != null) openIntent(intent, app.label)
                 }
             }
+            return inner
+        }
+
+        inner.alpha = 0.72f
+        return FrameLayout(this).apply {
+            addView(inner, FrameLayout.LayoutParams(-1, -1))
+            val lock = StudioTheme.label(this@StudioActivity, "🔒", 13f, StudioTheme.MUTED).apply {
+                gravity = Gravity.CENTER
+                background = StudioTheme.surface(this@StudioActivity, StudioTheme.TOOL_TOP, StudioTheme.TOOL_BOT, StudioTheme.TOOL_STROKE, 10)
+            }
+            addView(
+                lock,
+                FrameLayout.LayoutParams(StudioTheme.dp(this@StudioActivity, 30), StudioTheme.dp(this@StudioActivity, 30), Gravity.TOP or Gravity.END).apply {
+                    topMargin = StudioTheme.dp(this@StudioActivity, 12)
+                    rightMargin = StudioTheme.dp(this@StudioActivity, 12)
+                },
+            )
         }
     }
 

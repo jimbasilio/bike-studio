@@ -75,4 +75,50 @@ class AppCatalogTest {
             removed,
         )
     }
+
+    @Test
+    fun `homeConfig preserves explicit empty slots without reflow and swaps deterministically`() {
+        val cfg = HomeConfig.fromOrdered(
+            listOf(AppCatalog.PKG_GRUPETTO, "com.netflix.mediaclient", "org.smarttube.stable"),
+            HomeLayout.FIVE_APPS,
+        )
+        assertEquals(
+            listOf(AppCatalog.PKG_GRUPETTO, "com.netflix.mediaclient", "org.smarttube.stable", null, null),
+            cfg.visibleSlots(),
+        )
+
+        // Removing slot 1 leaves an explicit null in slot 1 — slot 2 does NOT shift left!
+        val afterRemove = cfg.withSlot(1, null)
+        assertEquals(
+            listOf(AppCatalog.PKG_GRUPETTO, null, "org.smarttube.stable", null, null),
+            afterRemove.visibleSlots(),
+        )
+
+        // Swapping slot 2 with slot 1 moves SmartTube cleanly into slot 1
+        val afterSwap = afterRemove.swapSlots(2, 1)
+        assertEquals(
+            listOf(AppCatalog.PKG_GRUPETTO, "org.smarttube.stable", null, null, null),
+            afterSwap.visibleSlots(),
+        )
+
+        // Switching layout back to THREE_APPS slices cleanly to 3 slots without losing slots 3..4
+        val withFifth = afterSwap.withSlot(4, "com.plexapp.android")
+        val compact = withFifth.copy(layout = HomeLayout.THREE_APPS)
+        assertEquals(3, compact.visibleSlots().size)
+        assertEquals("com.plexapp.android", compact.slots[4])
+    }
+
+    @Test
+    fun `shelfCandidates excludes OpenRide and OpenRide Beta`() {
+        val installed = listOf(
+            InstalledApp(AppCatalog.PKG_OPENRIDE, null, "OpenRide", AppCategory.RIDE, 0),
+            InstalledApp(AppCatalog.PKG_OPENRIDE_BETA, null, "OpenRide Beta", AppCategory.RIDE, 0),
+            InstalledApp("com.plexapp.android", null, "Plex", AppCategory.WATCH, 0),
+            InstalledApp("com.android.settings", null, "Settings", AppCategory.TOOLS, 0),
+        )
+        val candidates = AppCatalog.shelfCandidates(installed).map { it.packageName }
+        assertFalse(candidates.contains(AppCatalog.PKG_OPENRIDE))
+        assertFalse(candidates.contains(AppCatalog.PKG_OPENRIDE_BETA))
+        assertEquals(listOf("com.plexapp.android", "com.android.settings"), candidates)
+    }
 }

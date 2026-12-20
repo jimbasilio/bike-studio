@@ -156,6 +156,28 @@ object AppCatalog {
     fun isGrupettoPackage(packageName: String): Boolean =
         packageName == PKG_GRUPETTO || packageName == PKG_GRUPETTO_BETA
 
+    fun isHeroManagedPackage(packageName: String): Boolean =
+        packageName == PKG_OPENRIDE || packageName == PKG_OPENRIDE_BETA
+
+    /**
+     * Returns installed apps eligible for a right-hand Home shelf slot.
+     * Excludes OpenRide / OpenRide Beta (already anchored on the left Hero card)
+     * and any packages in [excludePackages].
+     */
+    fun shelfCandidates(
+        installed: List<InstalledApp>,
+        excludePackages: Set<String> = emptySet(),
+    ): List<InstalledApp> =
+        installed
+            .filter { !isHeroManagedPackage(it.packageName) && it.packageName !in excludePackages }
+            .sortedWith(
+                compareBy<InstalledApp>(
+                    { if (it.category == AppCategory.TOOLS) 1 else 0 },
+                    { curated[it.packageName]?.defaultPriority ?: 400 },
+                    { it.label.lowercase() },
+                ),
+            )
+
     /** Replaces [targetPkg] with [replacementPkg] while keeping its exact slot order. */
     fun replacePinned(current: List<String>, targetPkg: String, replacementPkg: String): List<String> {
         val idx = current.indexOf(targetPkg)

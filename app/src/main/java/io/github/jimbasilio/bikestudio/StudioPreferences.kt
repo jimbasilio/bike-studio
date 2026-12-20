@@ -11,6 +11,70 @@ enum class OpenRideVariant(val id: String) {
     }
 }
 
+enum class HomeLayout(val id: String, val rows: Int, val capacity: Int, val label: String) {
+    THREE_APPS("three_apps", rows = 2, capacity = 3, label = "3 apps"),
+    FIVE_APPS("five_apps", rows = 3, capacity = 5, label = "5 apps");
+
+    companion object {
+        fun fromId(raw: String?): HomeLayout = values().firstOrNull { it.id == raw } ?: THREE_APPS
+    }
+}
+
+/**
+ * Explicit fixed-slot Home shelf configuration: [layout] picks 2x2 (3 apps + All Apps) or
+ * 2x3 (5 apps + All Apps), and [slots] always holds 5 fixed positions (`null` = empty slot)
+ * so adding or removing an app never unexpectedly reflows neighboring tiles.
+ */
+data class HomeConfig(
+    val layout: HomeLayout,
+    val slots: List<String?>,
+) {
+    init {
+        require(slots.size == StudioPreferences.MAX_PINS) {
+            "HomeConfig must always contain exactly ${StudioPreferences.MAX_PINS} slots"
+        }
+    }
+
+    fun visibleSlots(): List<String?> = slots.take(layout.capacity)
+
+    fun withSlot(index: Int, packageName: String?): HomeConfig {
+        if (index !in 0 until StudioPreferences.MAX_PINS) return this
+        val next = slots.toMutableList()
+        if (packageName != null) {
+            for (i in next.indices) {
+                if (next[i] == packageName) next[i] = null
+            }
+        }
+        next[index] = packageName
+        return copy(slots = next)
+    }
+
+    fun swapSlots(a: Int, b: Int): HomeConfig {
+        if (a !in 0 until StudioPreferences.MAX_PINS || b !in 0 until StudioPreferences.MAX_PINS || a == b) return this
+        val next = slots.toMutableList()
+        val tmp = next[a]
+        next[a] = next[b]
+        next[b] = tmp
+        return copy(slots = next)
+    }
+
+    fun sanitized(installedPackages: Set<String>): HomeConfig =
+        copy(slots = slots.map { pkg -> pkg?.takeIf { it in installedPackages } })
+
+    companion object {
+        fun fromOrdered(packages: List<String>, layout: HomeLayout? = null): HomeConfig {
+            val cleaned = packages.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(StudioPreferences.MAX_PINS)
+            val resolvedLayout = layout ?: if (cleaned.size > HomeLayout.THREE_APPS.capacity) {
+                HomeLayout.FIVE_APPS
+            } else {
+                HomeLayout.THREE_APPS
+            }
+            val padded = List(StudioPreferences.MAX_PINS) { idx -> cleaned.getOrNull(idx) }
+            return HomeConfig(layout = resolvedLayout, slots = padded)
+        }
+    }
+}
+
 class StudioPreferences(context: Context) {
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -41,21 +105,48 @@ class StudioPreferences(context: Context) {
             .apply()
     }
 
+    fun hasCustomHomeConfig(): Boolean = prefs.contains(KEY_HOME_SLOTS) || prefs.contains(KEY_PINNED_APPS)
+
+    fun loadHomeConfig(defaultPackages: List<String>): HomeConfig {
+        val rawSlots = prefs.getString(KEY_HOME_SLOTS, null)
+        if (rawSlots != null) {
+            val parts = rawSlots.split("|", limit = MAX_PINS)
+            val slots = List(MAX_PINS) { idx ->
+                parts.getOrNull(idx)?.trim()?.takeIf { it.isNotEmpty() }
+            }
+            val layout = HomeLayout.fromId(prefs.getString(KEY_HOME_LAYOUT, null))
+            return HomeConfig(layout = layout, slots = slots)
+        }
+        // One-time seamless migration from legacy ordered pinned_packages
+        if (prefs.contains(KEY_PINNED_APPS)) {
+            return HomeConfig.fromOrdered(pinnedPackages())
+        }
+        return HomeConfig.fromOrdered(defaultPackages, HomeLayout.THREE_APPS)
+    }
+
+    fun saveHomeConfig(config: HomeConfig) {
+        val encoded = config.slots.joinToString("|") { it.orEmpty() }
+        prefs.edit()
+            .putString(KEY_HOME_LAYOUT, config.layout.id)
+            .putString(KEY_HOME_SLOTS, encoded)
+            .remove(KEY_PINNED_APPS)
+            .apply()
+    }
+
+    fun clearCustomHomeConfig() {
+        prefs.edit()
+            .remove(KEY_HOME_LAYOUT)
+            .remove(KEY_HOME_SLOTS)
+            .remove(KEY_PINNED_APPS)
+            .apply()
+    }
+
     fun hasCustomPins(): Boolean = prefs.contains(KEY_PINNED_APPS)
 
     fun pinnedPackages(): List<String> {
         val raw = prefs.getString(KEY_PINNED_APPS, null) ?: return emptyList()
         if (raw.isBlank()) return emptyList()
         return raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-    }
-
-    fun setPinnedPackages(packages: List<String>) {
-        val cleaned = packages.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(MAX_PINS)
-        prefs.edit().putString(KEY_PINNED_APPS, cleaned.joinToString(",")).apply()
-    }
-
-    fun clearCustomPins() {
-        prefs.edit().remove(KEY_PINNED_APPS).apply()
     }
 
     /** Crash-loop guard: records recent launch timestamps; 2 crashes within 15s triggers safe mode. */
@@ -87,6 +178,8 @@ class StudioPreferences(context: Context) {
         private const val PREFS_NAME = "bike_studio_v2"
         private const val KEY_PREFERRED_OPENRIDE = "preferred_openride"
         private const val KEY_ONBOARDING_DONE = "onboarding_done"
+        private const val KEY_HOME_LAYOUT = "home_layout"
+        private const val KEY_HOME_SLOTS = "home_slots"
         private const val KEY_PINNED_APPS = "pinned_packages"
         private const val KEY_LAST_START_MS = "last_start_ms"
         private const val KEY_LAST_START_OK = "last_start_ok"

@@ -65,6 +65,24 @@ object StudioTheme {
             setStroke(dp(ctx, strokeDp), stroke)
         }
 
+    fun dashedSurface(
+        ctx: Context,
+        top: Int,
+        bottom: Int,
+        stroke: Int,
+        radiusDp: Int,
+        strokeDp: Int = 2,
+    ): GradientDrawable =
+        GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(top, bottom)).apply {
+            cornerRadius = dp(ctx, radiusDp).toFloat()
+            setStroke(
+                dp(ctx, strokeDp),
+                stroke,
+                dp(ctx, 10).toFloat(),
+                dp(ctx, 7).toFloat(),
+            )
+        }
+
     fun label(
         ctx: Context,
         text: String,

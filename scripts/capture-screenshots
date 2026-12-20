@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Recaptures cropped 1920x1008 README screenshots directly from a connected Peloton Bike/Bike+.
+# Usage: ./scripts/capture-screenshots [-s <adb-serial>] [--pkg <package>] [--out <dir>]
+
+SERIAL=""
+PKG="io.github.jimbasilio.bikestudio"
+OUT_DIR="$(cd "$(dirname "$0")/.." && pwd)/docs/images"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -s) SERIAL="$2"; shift 2 ;;
+    --pkg) PKG="$2"; shift 2 ;;
+    --out) OUT_DIR="$2"; shift 2 ;;
+    *) echo "Unknown arg: $1" >&2; exit 1 ;;
+  esac
+done
+
+adb_cmd() {
+  if [[ -n "$SERIAL" ]]; then adb -s "$SERIAL" "$@"; else adb "$@"; fi
+}
+
+grab() {
+  local name="$1"
+  mkdir -p "$OUT_DIR"
+  adb_cmd shell screencap -p /sdcard/_bs_cap.png
+  adb_cmd pull /sdcard/_bs_cap.png "$OUT_DIR/${name}.raw.png" >/dev/null
+  adb_cmd shell rm -f /sdcard/_bs_cap.png
+  # Crop off the Peloton bottom navigation bar (bottom 72px on 1920x1080) cleanly if Python/PIL is available
+  python3 - "$OUT_DIR/${name}.raw.png" "$OUT_DIR/${name}.png" << 'PY'
+import sys
+from pathlib import Path
+src, dst = Path(sys.argv[1]), Path(sys.argv[2])
+try:
+    from PIL import Image
+    im = Image.open(src)
+    w, h = im.size
+    if h >= 1080:
+        im = im.crop((0, 0, w, h - 72))
+    im.save(dst, optimize=True)
+    src.unlink(missing_ok=True)
+except Exception:
+    src.rename(dst)
+PY
+  echo "Saved $OUT_DIR/${name}.png"
+}
+
+adb_cmd shell input keyevent KEYCODE_WAKEUP
+adb_cmd shell am start -n "${PKG}/io.github.jimbasilio.bikestudio.StudioActivity" >/dev/null
+sleep 1.5
+grab "home"
+
+# Updates modal
+adb_cmd shell input tap 1230 74
+sleep 3.0
+grab "updates"
+adb_cmd shell input tap 1625 170
+sleep 0.8
+
+# Bike Status modal
+adb_cmd shell input tap 1425 74
+sleep 0.8
+grab "bike-status"
+adb_cmd shell input tap 1600 185
+sleep 0.8
+
+# In-place WYSIWYG Customize mode (showing 5-app grid with empty slots)
+adb_cmd shell input tap 1765 735
+sleep 0.8
+grab "customize"
+adb_cmd shell input keyevent KEYCODE_BACK
+sleep 0.5
+echo "Done."
