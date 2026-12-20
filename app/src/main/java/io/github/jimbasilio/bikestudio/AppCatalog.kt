@@ -15,6 +15,18 @@ enum class AppCategory(val title: String) {
     OTHER("Other"),
 }
 
+sealed class HeroResolution {
+    data class Resolved(
+        val app: InstalledApp,
+        val isOpenRideBeta: Boolean = false,
+        val isExplicitPin: Boolean = false,
+        val subtitle: String,
+        val ctaLabel: String,
+    ) : HeroResolution()
+
+    object ChoosePrimary : HeroResolution()
+}
+
 data class InstalledApp(
     val packageName: String,
     val activityName: String?,
@@ -131,13 +143,123 @@ object AppCatalog {
 
     const val DEFAULT_PIN_COUNT = 3
 
+    private val recognizedRideSimPackages = setOf(
+        "com.zwift.zwiftgame",
+        "com.mywhoosh.whooshgame",
+        "com.rouvy.app",
+        "org.cagnulen.qdomyoszwift",
+    )
+
+    /**
+     * Resolves which app owns the left Primary Hero card in deterministic priority order:
+     *  1. Rider's explicit choice ([preferredHeroPackage]) if installed
+     *  2. OpenRide (respecting [preferredOpenRide] variant) if [apiLevel] >= 29 and installed
+     *  3. Grupetto (Beta or Standard) if installed
+     *  4. A single other recognized ride app (Zwift, MyWhoosh, ROUVY, QZ) if exactly one is installed
+     *  5. [HeroResolution.ChoosePrimary] (tapping opens the primary-app picker)
+     */
+    fun resolveHero(
+        preferredHeroPackage: String?,
+        preferredOpenRide: OpenRideVariant,
+        installed: List<InstalledApp>,
+        apiLevel: Int,
+    ): HeroResolution {
+        val byPkg = installed.associateBy { it.packageName }
+
+        // 1. Explicit rider pin always wins when installed
+        if (!preferredHeroPackage.isNullOrBlank()) {
+            val pinned = if (isOpenRidePackage(preferredHeroPackage)) {
+                resolveInstalledOpenRide(preferredOpenRide, byPkg)?.first ?: byPkg[preferredHeroPackage]
+            } else {
+                byPkg[preferredHeroPackage]
+            }
+            if (pinned != null) {
+                return buildHeroResult(pinned, isExplicitPin = true)
+            }
+        }
+
+        // 2. OpenRide on Android 10+ (API 29+)
+        if (apiLevel >= 29) {
+            resolveInstalledOpenRide(preferredOpenRide, byPkg)?.let { (app, _) ->
+                return buildHeroResult(app, isExplicitPin = false)
+            }
+        }
+
+        // 3. Grupetto (works down to API 21)
+        val grupetto = byPkg[PKG_GRUPETTO_BETA] ?: byPkg[PKG_GRUPETTO]
+        if (grupetto != null) {
+            return buildHeroResult(grupetto, isExplicitPin = false)
+        }
+
+        // 4. Single other recognized ride app (don't arbitrarily pick if 2+ are installed)
+        val sims = installed.filter { it.packageName in recognizedRideSimPackages }
+        if (sims.size == 1) {
+            return buildHeroResult(sims.first(), isExplicitPin = false)
+        }
+
+        // 5. Ask the rider to pick their go-to app
+        return HeroResolution.ChoosePrimary
+    }
+
+    private fun resolveInstalledOpenRide(
+        preferred: OpenRideVariant,
+        byPkg: Map<String, InstalledApp>,
+    ): Pair<InstalledApp, OpenRideVariant>? = when {
+        preferred == OpenRideVariant.BETA && byPkg[PKG_OPENRIDE_BETA] != null ->
+            byPkg[PKG_OPENRIDE_BETA]!! to OpenRideVariant.BETA
+        byPkg[PKG_OPENRIDE] != null ->
+            byPkg[PKG_OPENRIDE]!! to OpenRideVariant.STANDARD
+        byPkg[PKG_OPENRIDE_BETA] != null ->
+            byPkg[PKG_OPENRIDE_BETA]!! to OpenRideVariant.BETA
+        else -> null
+    }
+
+    private fun buildHeroResult(app: InstalledApp, isExplicitPin: Boolean): HeroResolution.Resolved {
+        val isOpenRide = isOpenRidePackage(app.packageName)
+        val isBeta = app.packageName == PKG_OPENRIDE_BETA
+        val isGrupetto = isGrupettoPackage(app.packageName)
+        val subtitle = when {
+            isOpenRide -> "Guided classes with live ride stats"
+            isGrupetto -> "Live ride stats & Bluetooth/ANT+ broadcast"
+            isExplicitPin -> "Pinned as your primary app"
+            app.category == AppCategory.RIDE -> "Ready to ride"
+            else -> app.subtitle ?: "Your primary app"
+        }
+        val cta = when {
+            isOpenRide -> "Take a Class  →"
+            else -> "Open ${app.label}  →"
+        }
+        val displayApp = if (isOpenRide) app.copy(label = "OpenRide") else app
+        return HeroResolution.Resolved(
+            app = displayApp,
+            isOpenRideBeta = isBeta,
+            isExplicitPin = isExplicitPin,
+            subtitle = subtitle,
+            ctaLabel = cta,
+        )
+    }
+
+    fun isOpenRidePackage(packageName: String): Boolean =
+        packageName == PKG_OPENRIDE || packageName == PKG_OPENRIDE_BETA
+
+    fun heroExcludedPackages(activeHeroPackage: String?): Set<String> = when {
+        activeHeroPackage == null -> emptySet()
+        isOpenRidePackage(activeHeroPackage) -> setOf(PKG_OPENRIDE, PKG_OPENRIDE_BETA)
+        isGrupettoPackage(activeHeroPackage) -> setOf(PKG_GRUPETTO, PKG_GRUPETTO_BETA)
+        else -> setOf(activeHeroPackage)
+    }
+
     /**
      * Picks up to [limit] sensible first-run favorite apps for the right-hand Home shelf
-     * (default 3 → clean 2x2 grid with All Apps: Grupetto, Netflix, SmartTube).
-     * Excludes OpenRide (left Hero card), stock system tools, and manual-pin-only apps like Plex.
+     * (default 3 → clean 2x2 grid with All Apps).
+     * Excludes the active Hero app ([heroPackage]), OpenRide when it owns the hero, stock tools, and manual-pin-only apps like Plex.
      */
-    fun defaultPinned(installed: List<InstalledApp>, limit: Int = DEFAULT_PIN_COUNT): List<String> {
-        val heroManaged = setOf(PKG_OPENRIDE, PKG_OPENRIDE_BETA, PKG_GRUPETTO_BETA)
+    fun defaultPinned(
+        installed: List<InstalledApp>,
+        limit: Int = DEFAULT_PIN_COUNT,
+        heroPackage: String? = PKG_OPENRIDE,
+    ): List<String> {
+        val heroManaged = heroExcludedPackages(heroPackage)
         return installed
             .filter {
                 it.packageName !in heroManaged &&
@@ -162,15 +284,16 @@ object AppCatalog {
 
     /**
      * Returns installed apps eligible for a right-hand Home shelf slot.
-     * Excludes OpenRide / OpenRide Beta (already anchored on the left Hero card)
-     * and any packages in [excludePackages].
+     * Excludes whichever app currently owns the left Hero card ([heroPackage]) and any [excludePackages].
      */
     fun shelfCandidates(
         installed: List<InstalledApp>,
         excludePackages: Set<String> = emptySet(),
-    ): List<InstalledApp> =
-        installed
-            .filter { !isHeroManagedPackage(it.packageName) && it.packageName !in excludePackages }
+        heroPackage: String? = PKG_OPENRIDE,
+    ): List<InstalledApp> {
+        val heroManaged = heroExcludedPackages(heroPackage)
+        return installed
+            .filter { it.packageName !in heroManaged && it.packageName !in excludePackages }
             .sortedWith(
                 compareBy<InstalledApp>(
                     { if (it.category == AppCategory.TOOLS) 1 else 0 },
@@ -178,6 +301,33 @@ object AppCatalog {
                     { it.label.lowercase() },
                 ),
             )
+    }
+
+    /**
+     * Returns all launchable apps eligible to be pinned as the Primary Hero app,
+     * ordered with Ride apps first, then Watch, Listen, Other, and Tools.
+     */
+    fun primaryHeroCandidates(installed: List<InstalledApp>): List<InstalledApp> {
+        // Collapse OpenRide Standard/Beta into one picker entry (variant is controlled in App Updates)
+        val hasStandardOpenRide = installed.any { it.packageName == PKG_OPENRIDE }
+        return installed
+            .filter { !(hasStandardOpenRide && it.packageName == PKG_OPENRIDE_BETA) }
+            .sortedWith(
+                compareBy<InstalledApp>(
+                    {
+                        when (it.category) {
+                            AppCategory.RIDE -> 0
+                            AppCategory.WATCH -> 1
+                            AppCategory.LISTEN -> 2
+                            AppCategory.OTHER -> 3
+                            AppCategory.TOOLS -> 4
+                        }
+                    },
+                    { curated[it.packageName]?.defaultPriority ?: 400 },
+                    { it.label.lowercase() },
+                ),
+            )
+    }
 
     /** Replaces [targetPkg] with [replacementPkg] while keeping its exact slot order. */
     fun replacePinned(current: List<String>, targetPkg: String, replacementPkg: String): List<String> {

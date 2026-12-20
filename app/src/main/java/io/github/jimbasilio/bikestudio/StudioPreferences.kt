@@ -82,6 +82,18 @@ class StudioPreferences(context: Context) {
         get() = OpenRideVariant.fromId(prefs.getString(KEY_PREFERRED_OPENRIDE, null))
         set(value) = prefs.edit().putString(KEY_PREFERRED_OPENRIDE, value.id).apply()
 
+    /** Nullable explicit primary hero app package (`null` = Automatic resolution). */
+    var primaryHeroPackage: String?
+        get() = prefs.getString(KEY_PRIMARY_HERO_PACKAGE, null)?.trim()?.takeIf { it.isNotEmpty() }
+        set(value) {
+            val cleaned = value?.trim()?.takeIf { it.isNotEmpty() }
+            if (cleaned == null) {
+                prefs.edit().remove(KEY_PRIMARY_HERO_PACKAGE).apply()
+            } else {
+                prefs.edit().putString(KEY_PRIMARY_HERO_PACKAGE, cleaned).apply()
+            }
+        }
+
     var onboardingComplete: Boolean
         get() = prefs.getBoolean(KEY_ONBOARDING_DONE, false)
         set(value) = prefs.edit().putBoolean(KEY_ONBOARDING_DONE, value).apply()
@@ -177,6 +189,7 @@ class StudioPreferences(context: Context) {
         const val MAX_PINS = 5
         private const val PREFS_NAME = "bike_studio_v2"
         private const val KEY_PREFERRED_OPENRIDE = "preferred_openride"
+        private const val KEY_PRIMARY_HERO_PACKAGE = "primary_hero_package"
         private const val KEY_ONBOARDING_DONE = "onboarding_done"
         private const val KEY_HOME_LAYOUT = "home_layout"
         private const val KEY_HOME_SLOTS = "home_slots"

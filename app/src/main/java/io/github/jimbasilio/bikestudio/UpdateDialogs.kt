@@ -32,6 +32,7 @@ class UpdateDialogController(
     private val refreshBtn: TextView
     private val bodyContainer: LinearLayout
     private val expandedNotes = mutableMapOf<String, Boolean>()
+    private var unsupportedExpanded = false
     private var checkingNow = false
     private var busyNow = false
 
@@ -236,8 +237,9 @@ class UpdateDialogController(
             return
         }
 
-        val installedList = statuses.filter { it.isInstalled }
-        val availableList = statuses.filter { !it.isInstalled }
+        val installedList = statuses.filter { !it.isUnsupported && it.isInstalled }
+        val availableList = statuses.filter { !it.isUnsupported && !it.isInstalled }
+        val unsupportedList = statuses.filter { it.isUnsupported }
 
         for (status in installedList) {
             bodyContainer.addView(
@@ -265,6 +267,16 @@ class UpdateDialogController(
             }
         }
 
+        if (unsupportedList.isNotEmpty()) {
+            bodyContainer.addView(
+                buildUnsupportedDisclosure(unsupportedList),
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = StudioTheme.dp(activity, 4)
+                    bottomMargin = StudioTheme.dp(activity, 8)
+                },
+            )
+        }
+
         bodyContainer.addView(
             StudioTheme.label(
                 activity,
@@ -273,6 +285,77 @@ class UpdateDialogController(
                 StudioTheme.MUTED,
             ).apply { setPadding(0, StudioTheme.dp(activity, 6), 0, 0) },
         )
+    }
+
+    private fun buildUnsupportedDisclosure(unsupported: List<AppUpdateStatus>): LinearLayout {
+        val wrap = StudioTheme.column(activity)
+        val divider = View(activity).apply { setBackgroundColor(StudioTheme.TOOL_STROKE) }
+        wrap.addView(
+            divider,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, StudioTheme.dp(activity, 1)),
+        )
+
+        val count = unsupported.size
+        val summaryText = if (count == 1) {
+            "1 app needs a newer Android version"
+        } else {
+            "$count apps need a newer Android version"
+        }
+
+        val chevronView = StudioTheme.label(
+            activity,
+            if (unsupportedExpanded) "▴" else "▾",
+            18f,
+            StudioTheme.LAVENDER,
+            bold = true,
+        ).apply {
+            gravity = Gravity.CENTER
+            setPadding(StudioTheme.dp(activity, 12), 0, StudioTheme.dp(activity, 4), 0)
+        }
+
+        val headerRow = StudioTheme.row(activity).apply {
+            minimumHeight = StudioTheme.dp(activity, 48)
+            setPadding(
+                StudioTheme.dp(activity, 6),
+                StudioTheme.dp(activity, 10),
+                StudioTheme.dp(activity, 6),
+                StudioTheme.dp(activity, 10),
+            )
+            contentDescription = "$summaryText, ${if (unsupportedExpanded) "expanded" else "collapsed"}"
+        }
+        headerRow.addView(
+            StudioTheme.label(activity, summaryText, 14f, StudioTheme.MUTED),
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        headerRow.addView(chevronView)
+
+        val detailsCol = StudioTheme.column(activity).apply {
+            setPadding(StudioTheme.dp(activity, 6), 0, StudioTheme.dp(activity, 6), StudioTheme.dp(activity, 8))
+            visibility = if (unsupportedExpanded) View.VISIBLE else View.GONE
+        }
+        for (item in unsupported) {
+            val row = StudioTheme.row(activity).apply {
+                setPadding(0, StudioTheme.dp(activity, 2), 0, StudioTheme.dp(activity, 4))
+            }
+            row.addView(
+                StudioTheme.label(activity, item.app.displayName, 14f, StudioTheme.SUBTITLE, bold = true),
+            )
+            row.addView(
+                StudioTheme.label(activity, "  ·  Needs ${item.app.minAndroidLabel()} or later", 14f, StudioTheme.MUTED),
+            )
+            detailsCol.addView(row)
+        }
+
+        StudioTheme.bindTouch(activity, headerRow, 12) {
+            unsupportedExpanded = !unsupportedExpanded
+            detailsCol.visibility = if (unsupportedExpanded) View.VISIBLE else View.GONE
+            chevronView.text = if (unsupportedExpanded) "▴" else "▾"
+            headerRow.contentDescription = "$summaryText, ${if (unsupportedExpanded) "expanded" else "collapsed"}"
+        }
+
+        wrap.addView(headerRow)
+        wrap.addView(detailsCol)
+        return wrap
     }
 
     private fun renderProgressBanner(progress: InstallProgress): View? {

@@ -198,4 +198,45 @@ class AppUpdateEngineTest {
         assertEquals("v0.3.0", status.latestRelease?.tagName)
         assertTrue(AppUpdateEngine.orderForBatchUpgrade(listOf(status)).isEmpty())
     }
+
+    @Test
+    fun trackedAppMinSdkBoundariesGateAndroid7To10Correctly() {
+        val openRide = AppUpdateEngine.defaultTrackedApps.first { it.packageName == AppCatalog.PKG_OPENRIDE }
+        val afferFree = AppUpdateEngine.defaultTrackedApps.first { it.packageName == AppCatalog.PKG_AFFERFREE }
+        val grupetto = AppUpdateEngine.defaultTrackedApps.first { it.packageName == AppCatalog.PKG_GRUPETTO }
+        val self = AppUpdateEngine.defaultTrackedApps.first { it.isSelf }
+
+        // API 24–25 (Android 7): OpenRide & AfferFree unsupported; Grupetto & Bike Studio supported
+        assertFalse(openRide.isSupportedOn(24))
+        assertFalse(openRide.isSupportedOn(25))
+        assertFalse(afferFree.isSupportedOn(24))
+        assertFalse(afferFree.isSupportedOn(25))
+        assertTrue(grupetto.isSupportedOn(24))
+        assertTrue(self.isSupportedOn(24))
+
+        // API 26–28 (Android 8–9): AfferFree becomes supported; OpenRide still requires 29
+        assertTrue(afferFree.isSupportedOn(26))
+        assertTrue(afferFree.isSupportedOn(28))
+        assertFalse(openRide.isSupportedOn(28))
+
+        // API 29+ (Android 10+): all four supported
+        assertTrue(openRide.isSupportedOn(29))
+        assertEquals("Android 10", openRide.minAndroidLabel())
+        assertEquals("Android 8", afferFree.minAndroidLabel())
+
+        // Unsupported status can never report hasUpdate / canFreshInstall / isActionable
+        val rel = ReleaseInfo("v1.5.0", "v1.5.0", "2026-12-20", "notes", false, "openride-real-12.apk", "https://github.com/digitalducktape/openride/releases/download/v1.5.0/openride-real-12.apk", 1000)
+        val unsupported = AppUpdateStatus(
+            app = openRide,
+            installedVersion = "",
+            installedVersionCode = 0L,
+            latestRelease = rel,
+            newerReleases = listOf(rel),
+            isInstalled = false,
+            isUnsupported = true,
+        )
+        assertFalse(unsupported.hasUpdate)
+        assertFalse(unsupported.canFreshInstall)
+        assertFalse(unsupported.isActionable)
+    }
 }

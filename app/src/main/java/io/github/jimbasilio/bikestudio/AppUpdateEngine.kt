@@ -18,7 +18,19 @@ data class TrackedApp(
     val assetRegex: Regex,
     val prereleaseAssetRegex: Regex? = null,
     val isSelf: Boolean = false,
-)
+    val minSdk: Int = 24,
+) {
+    fun isSupportedOn(apiLevel: Int): Boolean = apiLevel >= minSdk
+
+    fun minAndroidLabel(): String = when (minSdk) {
+        29 -> "Android 10"
+        28 -> "Android 9"
+        26 -> "Android 8"
+        24 -> "Android 7"
+        21 -> "Android 5"
+        else -> "Android API $minSdk"
+    }
+}
 
 data class ReleaseInfo(
     val tagName: String,
@@ -39,19 +51,22 @@ data class AppUpdateStatus(
     val newerReleases: List<ReleaseInfo>,
     val error: String? = null,
     val isInstalled: Boolean = true,
+    val isUnsupported: Boolean = false,
 ) {
     val hasUpdate: Boolean
-        get() = isInstalled &&
+        get() = !isUnsupported &&
+            isInstalled &&
             latestRelease != null &&
             newerReleases.isNotEmpty() &&
             latestRelease.apkDownloadUrl != null
 
     val canFreshInstall: Boolean
-        get() = !isInstalled &&
+        get() = !isUnsupported &&
+            !isInstalled &&
             latestRelease?.apkDownloadUrl != null
 
     val isActionable: Boolean
-        get() = hasUpdate || canFreshInstall
+        get() = !isUnsupported && (hasUpdate || canFreshInstall)
 }
 
 object AppUpdateEngine {
@@ -64,12 +79,14 @@ object AppUpdateEngine {
             displayName = "OpenRide",
             repo = "digitalducktape/openride",
             assetRegex = Regex("^openride-real-.*\\.apk$", RegexOption.IGNORE_CASE),
+            minSdk = 29,
         ),
         TrackedApp(
             packageName = AppCatalog.PKG_GRUPETTO,
             displayName = "Grupetto",
             repo = "doudar/grupetto",
             assetRegex = Regex("^grupetto-.*\\.apk$", RegexOption.IGNORE_CASE),
+            minSdk = 21,
         ),
         TrackedApp(
             packageName = AppCatalog.PKG_AFFERFREE,
@@ -77,6 +94,7 @@ object AppUpdateEngine {
             repo = "doudar/AfferFree",
             assetRegex = Regex("^AfferFree-.*(?:-usb(?:-release|-signed)?|-release|-signed|-test-key)\\.apk$", RegexOption.IGNORE_CASE),
             prereleaseAssetRegex = Regex("^AfferFree-.*\\.apk$", RegexOption.IGNORE_CASE),
+            minSdk = 26,
         ),
         TrackedApp(
             packageName = "io.github.jimbasilio.bikestudio",
@@ -84,6 +102,7 @@ object AppUpdateEngine {
             repo = "jimbasilio/bike-studio",
             assetRegex = Regex("^(bike-studio|bikestudio|app-release).*\\.apk$", RegexOption.IGNORE_CASE),
             isSelf = true,
+            minSdk = 24,
         ),
     )
 
@@ -286,6 +305,7 @@ object AppUpdateEngine {
         context: Context,
         prefs: StudioPreferences,
         tracked: List<TrackedApp> = defaultTrackedApps,
+        apiLevel: Int = Build.VERSION.SDK_INT,
     ): List<AppUpdateStatus> {
         val pm = context.packageManager
         val results = mutableListOf<AppUpdateStatus>()
@@ -301,6 +321,20 @@ object AppUpdateEngine {
             if (pkgInfo == null && app.isSelf) continue
 
             val isInstalled = pkgInfo != null
+            if (!app.isSupportedOn(apiLevel) && !isInstalled) {
+                results.add(
+                    AppUpdateStatus(
+                        app = app,
+                        installedVersion = "",
+                        installedVersionCode = 0L,
+                        latestRelease = null,
+                        newerReleases = emptyList(),
+                        isInstalled = false,
+                        isUnsupported = true,
+                    ),
+                )
+                continue
+            }
             val installedVersion = pkgInfo?.versionName?.trim().orEmpty().ifEmpty { if (isInstalled) "0.0.0" else "" }
             val installedCode = versionCodeOf(pkgInfo)
 
@@ -360,6 +394,7 @@ object AppUpdateEngine {
         context: Context,
         prefs: StudioPreferences,
         tracked: List<TrackedApp> = defaultTrackedApps,
+        apiLevel: Int = Build.VERSION.SDK_INT,
     ): List<AppUpdateStatus> {
         val pm = context.packageManager
         val results = mutableListOf<AppUpdateStatus>()
@@ -372,6 +407,20 @@ object AppUpdateEngine {
             if (pkgInfo == null && app.isSelf) continue
 
             val isInstalled = pkgInfo != null
+            if (!app.isSupportedOn(apiLevel) && !isInstalled) {
+                results.add(
+                    AppUpdateStatus(
+                        app = app,
+                        installedVersion = "",
+                        installedVersionCode = 0L,
+                        latestRelease = null,
+                        newerReleases = emptyList(),
+                        isInstalled = false,
+                        isUnsupported = true,
+                    ),
+                )
+                continue
+            }
             val installedVersion = pkgInfo?.versionName?.trim().orEmpty().ifEmpty { if (isInstalled) "0.0.0" else "" }
             val installedCode = versionCodeOf(pkgInfo)
             val cached = prefs.cachedReleasesJson(app.repo)

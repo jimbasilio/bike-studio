@@ -31,6 +31,7 @@ import java.util.concurrent.Executors
 private sealed class EditState {
     object None : EditState()
     object Browsing : EditState()
+    object PickingHero : EditState()
     data class Selected(val slot: Int) : EditState()
     data class Picking(val slot: Int) : EditState()
     data class Swapping(val fromSlot: Int) : EditState()
@@ -64,6 +65,7 @@ class StudioActivity : Activity() {
 
     private var editState: EditState = EditState.None
     private var draftConfig: HomeConfig? = null
+    private var draftHeroPackage: String? = null
 
     private var installedApps: List<InstalledApp> = emptyList()
     private var healthReport: BikeHealthReport? = null
@@ -185,7 +187,7 @@ class StudioActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         when (editState) {
-            is EditState.Picking, is EditState.Swapping, is EditState.Selected -> {
+            is EditState.Picking, is EditState.PickingHero, is EditState.Swapping, is EditState.Selected -> {
                 editState = EditState.Browsing
                 renderCustomizeUi(animate = true)
             }
@@ -393,18 +395,25 @@ class StudioActivity : Activity() {
         }
     }
 
-    private fun enterCustomize(initialPickingSlot: Int? = null) {
+    private fun enterCustomize(initialPickingSlot: Int? = null, pickHero: Boolean = false) {
         dismissUndoBar()
-        draftConfig = currentHomeConfig()
-        editState = if (initialPickingSlot != null) EditState.Picking(initialPickingSlot) else EditState.Browsing
+        draftHeroPackage = prefs.primaryHeroPackage
+        draftConfig = currentHomeConfig(draftHeroPackage)
+        editState = when {
+            pickHero -> EditState.PickingHero
+            initialPickingSlot != null -> EditState.Picking(initialPickingSlot)
+            else -> EditState.Browsing
+        }
         renderCustomizeUi(animate = true)
     }
 
     private fun exitCustomize(save: Boolean) {
         if (save) {
+            prefs.primaryHeroPackage = draftHeroPackage
             draftConfig?.let { prefs.saveHomeConfig(it) }
         }
         draftConfig = null
+        draftHeroPackage = null
         editState = EditState.None
         rootPage?.let { TransitionManager.beginDelayedTransition(it) }
         normalHeader?.visibility = View.VISIBLE
@@ -412,12 +421,13 @@ class StudioActivity : Activity() {
         normalFooter?.visibility = View.VISIBLE
         editFooter?.visibility = View.GONE
         heroContainer?.alpha = 1f
+        heroContainer?.background = StudioTheme.surface(this, StudioTheme.HERO_TOP, StudioTheme.HERO_BOT, StudioTheme.PURPLE, 30)
         healthReport?.let { rebuildHero(it) }
         rebuildShelf()
     }
 
     private fun renderCustomizeUi(animate: Boolean) {
-        val config = draftConfig ?: currentHomeConfig().also { draftConfig = it }
+        val config = draftConfig ?: currentHomeConfig(draftHeroPackage).also { draftConfig = it }
         if (animate) {
             rootPage?.let { TransitionManager.beginDelayedTransition(it) }
         }
@@ -430,11 +440,16 @@ class StudioActivity : Activity() {
         val picking = editState as? EditState.Picking
         if (picking != null) {
             heroContainer?.alpha = 1f
+            heroContainer?.background = StudioTheme.surface(this, StudioTheme.HERO_TOP, StudioTheme.HERO_BOT, StudioTheme.PURPLE, 30)
             rebuildHeroAppPicker(picking.slot, config)
+            rebuildEditShelf(config)
+        } else if (editState is EditState.PickingHero) {
+            healthReport?.let { rebuildHero(it, editing = true, heroSelected = true) }
+            rebuildHeroPrimaryPicker(config)
         } else {
-            healthReport?.let { rebuildHero(it, lockedForEdit = true) }
+            healthReport?.let { rebuildHero(it, editing = true, heroSelected = false) }
+            rebuildEditShelf(config)
         }
-        rebuildEditShelf(config)
         rebuildEditFooter(config)
     }
 
@@ -445,7 +460,8 @@ class StudioActivity : Activity() {
         val titleCol = StudioTheme.column(this)
         titleCol.addView(StudioTheme.label(this, "Customize Home", 22f, StudioTheme.WHITE, bold = true))
         val hint = when (val st = editState) {
-            is EditState.Browsing -> "Tap any tile to change it, or pick 3 apps / 5 apps."
+            is EditState.Browsing -> "Tap any tile or the big left card to change it, or pick 3 apps / 5 apps."
+            is EditState.PickingHero -> "Choose your primary app on the right, or pick Automatic."
             is EditState.Selected -> "Choose an action below, or tap another tile."
             is EditState.Picking -> "Choose an app on the left for the highlighted spot."
             is EditState.Swapping -> {
@@ -557,7 +573,12 @@ class StudioActivity : Activity() {
         val visibleUsed = config.visibleSlots()
             .mapIndexedNotNull { idx, pkg -> if (idx != targetSlot) pkg else null }
             .toSet()
-        val candidates = AppCatalog.shelfCandidates(installedApps, excludePackages = visibleUsed)
+        val activeHeroPkg = activeHeroPackage(draftHeroPackage)
+        val candidates = AppCatalog.shelfCandidates(
+            installedApps,
+            excludePackages = visibleUsed,
+            heroPackage = activeHeroPkg,
+        )
 
         val scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = true }
         val listCol = StudioTheme.column(this)
@@ -756,7 +777,7 @@ class StudioActivity : Activity() {
                     editState = if (cur.slot == slotIdx) EditState.Browsing else EditState.Picking(slotIdx)
                     renderCustomizeUi(animate = true)
                 }
-                is EditState.Browsing -> {
+                is EditState.Browsing, is EditState.PickingHero -> {
                     editState = if (app == null) EditState.Picking(slotIdx) else EditState.Selected(slotIdx)
                     renderCustomizeUi(animate = true)
                 }
@@ -868,11 +889,16 @@ class StudioActivity : Activity() {
 
             else -> {
                 bar.addView(
-                    StudioTheme.label(this, "🔒  OpenRide stays on the left.  All Apps stays bottom-right.", 15f, StudioTheme.MUTED),
+                    StudioTheme.label(this, "Tap the big left card to change your primary app.  All Apps stays bottom-right.", 15f, StudioTheme.MUTED),
                     LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
                 )
                 bar.addView(footerTool("Reset to defaults", subtle = true) {
-                    draftConfig = HomeConfig.fromOrdered(AppCatalog.defaultPinned(installedApps), HomeLayout.THREE_APPS)
+                    draftHeroPackage = null
+                    val autoHero = activeHeroPackage(null)
+                    draftConfig = HomeConfig.fromOrdered(
+                        AppCatalog.defaultPinned(installedApps, heroPackage = autoHero),
+                        HomeLayout.THREE_APPS,
+                    )
                     editState = EditState.Browsing
                     renderCustomizeUi(animate = true)
                 })
@@ -888,13 +914,198 @@ class StudioActivity : Activity() {
             StudioTheme.bindTouch(this@StudioActivity, this, 14, onClick)
         }
 
-    private fun rebuildHero(report: BikeHealthReport, lockedForEdit: Boolean = false) {
+    private fun resolveActiveHero(heroPref: String? = prefs.primaryHeroPackage): HeroResolution =
+        AppCatalog.resolveHero(
+            preferredHeroPackage = heroPref,
+            preferredOpenRide = prefs.preferredOpenRide,
+            installed = installedApps,
+            apiLevel = Build.VERSION.SDK_INT,
+        )
+
+    private fun activeHeroPackage(heroPref: String? = prefs.primaryHeroPackage): String? =
+        (resolveActiveHero(heroPref) as? HeroResolution.Resolved)?.app?.packageName
+
+    private fun applyHeroSelection(selectedPkg: String?, config: HomeConfig) {
+        draftHeroPackage = selectedPkg
+        val newResolvedPkg = activeHeroPackage(selectedPkg)
+        val excluded = AppCatalog.heroExcludedPackages(newResolvedPkg)
+        var nextConfig = config
+        if (excluded.isNotEmpty()) {
+            // Remove the newly promoted hero app from any right-shelf slot so it never appears twice
+            val cleanedSlots = config.slots.map { slotPkg -> if (slotPkg in excluded) null else slotPkg }
+            nextConfig = config.copy(slots = cleanedSlots)
+        }
+        draftConfig = nextConfig
+        editState = EditState.Browsing
+        renderCustomizeUi(animate = true)
+    }
+
+    private fun rebuildHeroPrimaryPicker(config: HomeConfig) {
+        val shelf = shelfContainer ?: return
+        shelf.removeAllViews()
+
+        val panel = StudioTheme.column(this).apply {
+            background = StudioTheme.surface(
+                this@StudioActivity,
+                StudioTheme.MODAL_BG,
+                StudioTheme.BG_BOT,
+                StudioTheme.YELLOW,
+                24,
+                strokeDp = 2,
+            )
+            setPadding(
+                StudioTheme.dp(this@StudioActivity, 22),
+                StudioTheme.dp(this@StudioActivity, 18),
+                StudioTheme.dp(this@StudioActivity, 22),
+                StudioTheme.dp(this@StudioActivity, 18),
+            )
+        }
+
+        val top = StudioTheme.row(this).apply {
+            setPadding(0, 0, 0, StudioTheme.dp(this@StudioActivity, 12))
+        }
+        val titleCol = StudioTheme.column(this)
+        titleCol.addView(StudioTheme.label(this, "Choose primary app", 22f, StudioTheme.WHITE, bold = true))
+        titleCol.addView(
+            StudioTheme.label(this, "Opens when you tap the big left card.", 14f, StudioTheme.MUTED).apply {
+                setPadding(0, StudioTheme.dp(this@StudioActivity, 2), 0, 0)
+            },
+        )
+        top.addView(titleCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+        val closeBtn = StudioTheme.label(this, "✕", 17f, StudioTheme.WHITE, bold = true).apply {
+            gravity = Gravity.CENTER
+            background = StudioTheme.surface(this@StudioActivity, StudioTheme.TOOL_TOP, StudioTheme.TOOL_BOT, StudioTheme.TOOL_STROKE, 12)
+        }
+        StudioTheme.bindTouch(this, closeBtn, 12) {
+            editState = EditState.Browsing
+            renderCustomizeUi(animate = true)
+        }
+        top.addView(closeBtn, LinearLayout.LayoutParams(StudioTheme.dp(this, 42), StudioTheme.dp(this, 42)))
+        panel.addView(top)
+
+        val scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = true }
+        val listCol = StudioTheme.column(this)
+
+        // First option: Automatic
+        val isAutoSelected = draftHeroPackage == null
+        listCol.addView(
+            primaryPickerRow(
+                label = "✨  Automatic",
+                meta = "Default",
+                icon = null,
+                selected = isAutoSelected,
+            ) {
+                applyHeroSelection(null, config)
+            },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = StudioTheme.dp(this@StudioActivity, 8)
+            },
+        )
+
+        val candidates = AppCatalog.primaryHeroCandidates(installedApps)
+        for (app in candidates) {
+            val isSelected = draftHeroPackage != null && (
+                draftHeroPackage == app.packageName ||
+                    (AppCatalog.isOpenRidePackage(draftHeroPackage!!) && AppCatalog.isOpenRidePackage(app.packageName))
+                )
+            val displayLabel = if (AppCatalog.isOpenRidePackage(app.packageName)) "OpenRide" else app.label
+            val meta = app.subtitle ?: app.category.title
+            listCol.addView(
+                primaryPickerRow(
+                    label = displayLabel,
+                    meta = meta,
+                    icon = app.icon,
+                    selected = isSelected,
+                ) {
+                    applyHeroSelection(app.packageName, config)
+                },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = StudioTheme.dp(this@StudioActivity, 8)
+                },
+            )
+        }
+
+        scroll.addView(listCol)
+        panel.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        shelf.addView(panel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
+    }
+
+    private fun primaryPickerRow(
+        label: String,
+        meta: String,
+        icon: android.graphics.drawable.Drawable?,
+        selected: Boolean,
+        onClick: () -> Unit,
+    ): LinearLayout {
+        val row = StudioTheme.row(this).apply {
+            background = StudioTheme.surface(
+                this@StudioActivity,
+                if (selected) StudioTheme.HERO_TOP else StudioTheme.CARD_TOP,
+                StudioTheme.CARD_BOT,
+                if (selected) StudioTheme.YELLOW else StudioTheme.CARD_STROKE,
+                14,
+                strokeDp = if (selected) 2 else 1,
+            )
+            setPadding(
+                StudioTheme.dp(this@StudioActivity, 14),
+                StudioTheme.dp(this@StudioActivity, 11),
+                StudioTheme.dp(this@StudioActivity, 14),
+                StudioTheme.dp(this@StudioActivity, 11),
+            )
+        }
+        if (icon != null) {
+            row.addView(
+                ImageView(this).apply { setImageDrawable(icon) },
+                LinearLayout.LayoutParams(StudioTheme.dp(this, 30), StudioTheme.dp(this, 30)).apply {
+                    rightMargin = StudioTheme.dp(this@StudioActivity, 12)
+                },
+            )
+        }
+        row.addView(
+            StudioTheme.label(
+                this,
+                label,
+                16f,
+                if (selected) StudioTheme.YELLOW else StudioTheme.WHITE,
+                bold = true,
+                singleLine = true,
+            ),
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        row.addView(
+            StudioTheme.label(
+                this,
+                if (selected) "✓  Selected" else meta,
+                13f,
+                if (selected) StudioTheme.YELLOW else StudioTheme.MUTED,
+                bold = selected,
+                singleLine = true,
+            ),
+        )
+        StudioTheme.bindTouch(this, row, 14, onClick)
+        return row
+    }
+
+    private fun rebuildHero(
+        report: BikeHealthReport,
+        editing: Boolean = false,
+        heroSelected: Boolean = false,
+    ) {
         val hero = heroContainer ?: return
         val existingWheel = flywheel ?: FlywheelView(this).also { flywheel = it }
         (existingWheel.parent as? FrameLayout)?.removeView(existingWheel)
         hero.removeAllViews()
-        hero.alpha = if (lockedForEdit) 0.55f else 1f
-        existingWheel.setAnimating(!lockedForEdit)
+        hero.alpha = if (editing && !heroSelected) 0.92f else 1f
+        hero.background = StudioTheme.surface(
+            this,
+            StudioTheme.HERO_TOP,
+            StudioTheme.HERO_BOT,
+            if (heroSelected) StudioTheme.YELLOW else StudioTheme.PURPLE,
+            30,
+            strokeDp = if (heroSelected) 2 else 1,
+        )
+        existingWheel.setAnimating(!editing)
         hero.addView(existingWheel, FrameLayout.LayoutParams(-1, -1))
 
         val content = StudioTheme.column(this).apply {
@@ -907,103 +1118,151 @@ class StudioActivity : Activity() {
             )
         }
 
-        val resolved = report.resolvedOpenRide(prefs.preferredOpenRide)
-        val openRidePkg = resolved?.first
-        val activeVariant = resolved?.second
+        val resolution = resolveActiveHero(if (editing) draftHeroPackage else prefs.primaryHeroPackage)
+
         val headingRow = StudioTheme.row(this)
-        if (openRidePkg != null) {
-            try {
-                val icon = ImageView(this).apply {
-                    setImageDrawable(packageManager.getApplicationIcon(openRidePkg))
+        when (resolution) {
+            is HeroResolution.Resolved -> {
+                val app = resolution.app
+                val iconDrawable = app.icon ?: try {
+                    packageManager.getApplicationIcon(app.packageName)
+                } catch (_: Exception) {
+                    null
                 }
-                headingRow.addView(
-                    icon,
-                    LinearLayout.LayoutParams(StudioTheme.dp(this, 50), StudioTheme.dp(this, 50)).apply {
-                        rightMargin = StudioTheme.dp(this@StudioActivity, 14)
-                    },
+                if (iconDrawable != null) {
+                    headingRow.addView(
+                        ImageView(this).apply { setImageDrawable(iconDrawable) },
+                        LinearLayout.LayoutParams(StudioTheme.dp(this, 50), StudioTheme.dp(this, 50)).apply {
+                            rightMargin = StudioTheme.dp(this@StudioActivity, 14)
+                        },
+                    )
+                }
+                val titleSize = if (app.label.length > 11) 52f else 62f
+                headingRow.addView(StudioTheme.label(this, app.label, titleSize, StudioTheme.WHITE, bold = true, singleLine = true))
+                if (resolution.isOpenRideBeta) {
+                    val betaBadge = StudioTheme.label(this, "BETA", 15f, StudioTheme.LAVENDER, bold = true).apply {
+                        gravity = Gravity.CENTER
+                        letterSpacing = 0.12f
+                        background = StudioTheme.surface(
+                            this@StudioActivity,
+                            StudioTheme.TOOL_TOP,
+                            StudioTheme.TOOL_BOT,
+                            StudioTheme.LAVENDER,
+                            10,
+                        )
+                        setPadding(
+                            StudioTheme.dp(this@StudioActivity, 12),
+                            StudioTheme.dp(this@StudioActivity, 5),
+                            StudioTheme.dp(this@StudioActivity, 12),
+                            StudioTheme.dp(this@StudioActivity, 5),
+                        )
+                    }
+                    headingRow.addView(
+                        betaBadge,
+                        LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                            leftMargin = StudioTheme.dp(this@StudioActivity, 14)
+                            gravity = Gravity.CENTER_VERTICAL
+                        },
+                    )
+                }
+                content.addView(headingRow)
+                content.addView(StudioTheme.label(this, resolution.subtitle, 22f, StudioTheme.SUBTITLE))
+
+                val actions = StudioTheme.row(this).apply {
+                    setPadding(0, StudioTheme.dp(this@StudioActivity, 26), 0, 0)
+                }
+                val cta = StudioTheme.label(this, resolution.ctaLabel, 21f, StudioTheme.INK, bold = true).apply {
+                    gravity = Gravity.CENTER
+                    background = StudioTheme.surface(this@StudioActivity, StudioTheme.YELLOW, StudioTheme.YELLOW, StudioTheme.YELLOW, 18)
+                    setPadding(StudioTheme.dp(this@StudioActivity, 26), 0, StudioTheme.dp(this@StudioActivity, 26), 0)
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }
+                actions.addView(
+                    cta,
+                    LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(this, 60)),
                 )
-            } catch (_: Exception) {
+                content.addView(actions)
+            }
+
+            is HeroResolution.ChoosePrimary -> {
+                headingRow.addView(StudioTheme.label(this, "Choose primary app", 48f, StudioTheme.WHITE, bold = true))
+                content.addView(headingRow)
+                content.addView(
+                    StudioTheme.label(this, "Pick your go-to riding or streaming app for this spot.", 21f, StudioTheme.SUBTITLE),
+                )
+                val actions = StudioTheme.row(this).apply {
+                    setPadding(0, StudioTheme.dp(this@StudioActivity, 26), 0, 0)
+                }
+                val cta = StudioTheme.label(this, "Choose App  →", 21f, StudioTheme.INK, bold = true).apply {
+                    gravity = Gravity.CENTER
+                    background = StudioTheme.surface(this@StudioActivity, StudioTheme.YELLOW, StudioTheme.YELLOW, StudioTheme.YELLOW, 18)
+                    setPadding(StudioTheme.dp(this@StudioActivity, 26), 0, StudioTheme.dp(this@StudioActivity, 26), 0)
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }
+                actions.addView(
+                    cta,
+                    LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(this, 60)),
+                )
+                content.addView(actions)
             }
         }
-        val heroTitle = if (openRidePkg != null) "OpenRide" else "Ready to Ride"
-        headingRow.addView(StudioTheme.label(this, heroTitle, 64f, StudioTheme.WHITE, bold = true))
-        if (activeVariant == OpenRideVariant.BETA) {
-            val betaBadge = StudioTheme.label(this, "BETA", 15f, StudioTheme.LAVENDER, bold = true).apply {
+
+        hero.addView(content, FrameLayout.LayoutParams(-1, -1))
+        if (editing) {
+            val changePill = StudioTheme.label(
+                this,
+                if (heroSelected) "✓  Choosing primary app" else "✎  Change primary app",
+                15f,
+                StudioTheme.YELLOW,
+                bold = true,
+            ).apply {
                 gravity = Gravity.CENTER
-                letterSpacing = 0.12f
                 background = StudioTheme.surface(
                     this@StudioActivity,
                     StudioTheme.TOOL_TOP,
                     StudioTheme.TOOL_BOT,
-                    StudioTheme.LAVENDER,
-                    10,
+                    StudioTheme.YELLOW,
+                    12,
+                    strokeDp = if (heroSelected) 2 else 1,
                 )
                 setPadding(
-                    StudioTheme.dp(this@StudioActivity, 12),
-                    StudioTheme.dp(this@StudioActivity, 5),
-                    StudioTheme.dp(this@StudioActivity, 12),
-                    StudioTheme.dp(this@StudioActivity, 5),
+                    StudioTheme.dp(this@StudioActivity, 16),
+                    StudioTheme.dp(this@StudioActivity, 8),
+                    StudioTheme.dp(this@StudioActivity, 16),
+                    StudioTheme.dp(this@StudioActivity, 8),
                 )
             }
-            headingRow.addView(
-                betaBadge,
-                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                    leftMargin = StudioTheme.dp(this@StudioActivity, 14)
-                    gravity = Gravity.CENTER_VERTICAL
-                },
-            )
-        }
-        content.addView(headingRow)
-
-        val subtitleText = if (openRidePkg != null) {
-            "Guided classes with live ride stats"
-        } else {
-            "Install OpenRide in Updates for guided classes, or open Grupetto for ride stats"
-        }
-        content.addView(StudioTheme.label(this, subtitleText, 22f, StudioTheme.SUBTITLE))
-
-        val actions = StudioTheme.row(this).apply {
-            setPadding(0, StudioTheme.dp(this@StudioActivity, 26), 0, 0)
-        }
-
-        if (openRidePkg != null) {
-            val launchName = if (activeVariant == OpenRideVariant.BETA) "OpenRide Beta" else "OpenRide"
-            val takeClass = StudioTheme.label(this, "Take a Class  →", 21f, StudioTheme.INK, bold = true).apply {
-                gravity = Gravity.CENTER
-                background = StudioTheme.surface(this@StudioActivity, StudioTheme.YELLOW, StudioTheme.YELLOW, StudioTheme.YELLOW, 18)
-                setPadding(StudioTheme.dp(this@StudioActivity, 26), 0, StudioTheme.dp(this@StudioActivity, 26), 0)
-            }
-            StudioTheme.bindTouch(this, takeClass, 18) {
-                launchPackage(openRidePkg, "dev.digitalducktape.openride.MainActivity", launchName)
-            }
-            actions.addView(
-                takeClass,
-                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(this, 60)),
-            )
-        }
-        content.addView(actions)
-
-        hero.addView(content, FrameLayout.LayoutParams(-1, -1))
-        if (lockedForEdit) {
-            hero.setOnClickListener(null)
-            hero.isClickable = false
-            hero.foreground = null
-            val lockPill = StudioTheme.label(this, "🔒  Locked", 14f, StudioTheme.MUTED, bold = true).apply {
-                gravity = Gravity.CENTER
-                background = StudioTheme.surface(this@StudioActivity, StudioTheme.TOOL_TOP, StudioTheme.TOOL_BOT, StudioTheme.TOOL_STROKE, 12)
-                setPadding(StudioTheme.dp(this@StudioActivity, 14), StudioTheme.dp(this@StudioActivity, 6), StudioTheme.dp(this@StudioActivity, 14), StudioTheme.dp(this@StudioActivity, 6))
-            }
             hero.addView(
-                lockPill,
-                FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply {
+                changePill,
+                FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START).apply {
                     topMargin = StudioTheme.dp(this@StudioActivity, 20)
-                    rightMargin = StudioTheme.dp(this@StudioActivity, 22)
+                    leftMargin = StudioTheme.dp(this@StudioActivity, 24)
                 },
             )
-        } else if (openRidePkg != null) {
-            val launchName = if (activeVariant == OpenRideVariant.BETA) "OpenRide Beta" else "OpenRide"
             StudioTheme.bindTouch(this, hero, 30) {
-                launchPackage(openRidePkg, "dev.digitalducktape.openride.MainActivity", launchName)
+                editState = if (editState is EditState.PickingHero) EditState.Browsing else EditState.PickingHero
+                renderCustomizeUi(animate = true)
+            }
+        } else {
+            when (resolution) {
+                is HeroResolution.Resolved -> {
+                    val app = resolution.app
+                    hero.contentDescription = "${app.label}, ${resolution.ctaLabel}"
+                    StudioTheme.bindTouch(this, hero, 30) {
+                        val intent = AppCatalog.launchIntent(packageManager, app)
+                        if (intent != null) {
+                            openIntent(intent, app.label)
+                        } else {
+                            Toast.makeText(this, "${app.label} couldn't open", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+                is HeroResolution.ChoosePrimary -> {
+                    hero.contentDescription = "Choose primary app"
+                    StudioTheme.bindTouch(this, hero, 30) {
+                        enterCustomize(pickHero = true)
+                    }
+                }
             }
         }
     }
@@ -1163,8 +1422,11 @@ class StudioActivity : Activity() {
     private fun openTileQuickActions(app: InstalledApp, slotIdx: Int) {
         val current = currentHomeConfig()
         val used = current.visibleSlots().filterNotNull().toSet()
-        val replacements = AppCatalog.shelfCandidates(installedApps, excludePackages = used)
-            .filter { it.category != AppCategory.TOOLS }
+        val replacements = AppCatalog.shelfCandidates(
+            installedApps,
+            excludePackages = used,
+            heroPackage = activeHeroPackage(),
+        ).filter { it.category != AppCategory.TOOLS }
         StudioDialogs.showTileQuickActions(
             activity = this,
             app = app,
@@ -1183,8 +1445,9 @@ class StudioActivity : Activity() {
         )
     }
 
-    private fun currentHomeConfig(): HomeConfig {
-        val defaults = AppCatalog.defaultPinned(installedApps)
+    private fun currentHomeConfig(heroPref: String? = prefs.primaryHeroPackage): HomeConfig {
+        val heroPkg = activeHeroPackage(heroPref)
+        val defaults = AppCatalog.defaultPinned(installedApps, heroPackage = heroPkg)
         val installedSet = installedApps.map { it.packageName }.toSet()
         return prefs.loadHomeConfig(defaults).sanitized(installedSet)
     }

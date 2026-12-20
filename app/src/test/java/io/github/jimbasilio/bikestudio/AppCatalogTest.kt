@@ -121,4 +121,65 @@ class AppCatalogTest {
         assertFalse(candidates.contains(AppCatalog.PKG_OPENRIDE_BETA))
         assertEquals(listOf("com.plexapp.android", "com.android.settings"), candidates)
     }
+
+    @Test
+    fun `resolveHero honors explicit pin over OpenRide and falls back cleanly if uninstalled`() {
+        val installed = listOf(
+            InstalledApp(AppCatalog.PKG_OPENRIDE, null, "OpenRide", AppCategory.RIDE, 0),
+            InstalledApp(AppCatalog.PKG_GRUPETTO, null, "Grupetto", AppCategory.RIDE, 0),
+            InstalledApp("com.zwift.zwiftgame", null, "Zwift", AppCategory.RIDE, 0),
+            InstalledApp("com.netflix.mediaclient", null, "Netflix", AppCategory.WATCH, 0),
+        )
+
+        // Explicit Zwift pin wins even when OpenRide is installed on API 29+
+        val pinned = AppCatalog.resolveHero("com.zwift.zwiftgame", OpenRideVariant.STANDARD, installed, apiLevel = 29)
+        assertTrue(pinned is HeroResolution.Resolved)
+        assertEquals("com.zwift.zwiftgame", (pinned as HeroResolution.Resolved).app.packageName)
+        assertTrue(pinned.isExplicitPin)
+
+        // If pinned app is uninstalled, falls back automatically to OpenRide on API 29+
+        val withoutZwift = installed.filter { it.packageName != "com.zwift.zwiftgame" }
+        val fallback = AppCatalog.resolveHero("com.zwift.zwiftgame", OpenRideVariant.STANDARD, withoutZwift, apiLevel = 29)
+        assertTrue(fallback is HeroResolution.Resolved)
+        assertEquals(AppCatalog.PKG_OPENRIDE, (fallback as HeroResolution.Resolved).app.packageName)
+        assertFalse(fallback.isExplicitPin)
+    }
+
+    @Test
+    fun `resolveHero auto-promotes Grupetto on Android 7-9 and dedupes from default shelf`() {
+        val installed = listOf(
+            InstalledApp(AppCatalog.PKG_GRUPETTO, null, "Grupetto", AppCategory.RIDE, 0),
+            InstalledApp("com.netflix.mediaclient", null, "Netflix", AppCategory.WATCH, 0),
+            InstalledApp("org.smarttube.stable", null, "SmartTube", AppCategory.WATCH, 0),
+            InstalledApp("com.spotify.music", null, "Spotify", AppCategory.LISTEN, 0),
+        )
+
+        val hero = AppCatalog.resolveHero(null, OpenRideVariant.STANDARD, installed, apiLevel = 24)
+        assertTrue(hero is HeroResolution.Resolved)
+        assertEquals(AppCatalog.PKG_GRUPETTO, (hero as HeroResolution.Resolved).app.packageName)
+
+        // Grupetto should not duplicate into the right-hand default shelf
+        val pins = AppCatalog.defaultPinned(installed, heroPackage = hero.app.packageName)
+        assertFalse(pins.contains(AppCatalog.PKG_GRUPETTO))
+        assertEquals(listOf("com.netflix.mediaclient", "org.smarttube.stable", "com.spotify.music"), pins)
+    }
+
+    @Test
+    fun `resolveHero picks single ride sim or asks rider when multiple sims or streaming only`() {
+        val zwiftOnly = listOf(
+            InstalledApp("com.zwift.zwiftgame", null, "Zwift", AppCategory.RIDE, 0),
+            InstalledApp("com.netflix.mediaclient", null, "Netflix", AppCategory.WATCH, 0),
+        )
+        val single = AppCatalog.resolveHero(null, OpenRideVariant.STANDARD, zwiftOnly, apiLevel = 28)
+        assertTrue(single is HeroResolution.Resolved)
+        assertEquals("com.zwift.zwiftgame", (single as HeroResolution.Resolved).app.packageName)
+
+        val twoSims = zwiftOnly + InstalledApp("com.rouvy.app", null, "ROUVY", AppCategory.RIDE, 0)
+        val ambiguous = AppCatalog.resolveHero(null, OpenRideVariant.STANDARD, twoSims, apiLevel = 28)
+        assertEquals(HeroResolution.ChoosePrimary, ambiguous)
+
+        val mediaOnly = listOf(InstalledApp("com.netflix.mediaclient", null, "Netflix", AppCategory.WATCH, 0))
+        val none = AppCatalog.resolveHero(null, OpenRideVariant.STANDARD, mediaOnly, apiLevel = 24)
+        assertEquals(HeroResolution.ChoosePrimary, none)
+    }
 }

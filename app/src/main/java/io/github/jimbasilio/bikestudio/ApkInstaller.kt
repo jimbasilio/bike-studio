@@ -95,7 +95,7 @@ class ApkInstaller(
         }
 
     fun startSingle(status: AppUpdateStatus) {
-        if (isBusy() || !status.isActionable) return
+        if (isBusy() || !status.isActionable || status.isUnsupported || !status.app.isSupportedOn(Build.VERSION.SDK_INT)) return
         queue.clear()
         queue.addLast(status)
         queueTotal = 1
@@ -105,7 +105,8 @@ class ApkInstaller(
 
     fun startBatch(statuses: List<AppUpdateStatus>) {
         if (isBusy()) return
-        val ordered = AppUpdateEngine.orderForBatchUpgrade(statuses)
+        val eligible = statuses.filter { !it.isUnsupported && it.app.isSupportedOn(Build.VERSION.SDK_INT) }
+        val ordered = AppUpdateEngine.orderForBatchUpgrade(eligible)
         if (ordered.isEmpty()) return
         queue.clear()
         ordered.forEach { queue.addLast(it) }

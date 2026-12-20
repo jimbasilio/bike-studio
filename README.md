@@ -9,7 +9,7 @@ When using a Peloton tablet with third-party riding apps, standard Android launc
 **Bike Studio** provides a clean, dedicated home screen tailored for the bike's display:
 - **Reversible, non-root setup:** no rooting, no permanent changes, and no factory reset needed to go back. You can return to stock Peloton right on the bike in two steps.
 - **Built around open-source riding apps:** launches [OpenRide](https://github.com/digitalducktape/OpenRide) for coached classes and pairs cleanly with [Grupetto](https://github.com/doudar/grupetto) for a live floating metrics bar and Bluetooth/ANT+ broadcast (Zwift, Garmin, Wahoo, smartwatches).
-- **Adaptive Home shelf:** automatically discovers installed streaming, music, and training apps (including Android TV apps), starts with a clean 2×2 shelf (**Grupetto**, **Netflix**, **SmartTube**, **All Apps**) that expands up to 5 favorites using the in-place **Customize** grid editor.
+- **Adaptive Home & Primary Hero:** automatically discovers installed streaming, music, and training apps (including Android TV apps), adapts the left Hero card automatically (`OpenRide` → `Grupetto` → your ride app, or pin any app via **Customize → Change primary app**), and starts with a clean 2×2 shelf that expands up to 5 favorites using the in-place **Customize** grid editor.
 - **Bike Status & Restore Peloton:** checks whether Bike Studio is the default Home screen, monitors `/data` storage headroom (with a top-bar alert if space runs low), and includes a guided two-step flow to restore the original Peloton Home screen anytime.
 - **In-app Updates, Installs & Changelogs:** checks official GitHub Releases for core ride apps (**OpenRide**, **Grupetto**, **AfferFree**, and **Bike Studio**), shows combined release notes across every version you're behind, and lets you install missing core apps or update installed ones right from the bike—no computer needed after initial setup.
 
@@ -105,7 +105,7 @@ Make sure `adb` (`android-platform-tools`) is installed and `adb devices` shows 
 
 # 2. Install the latest signed Bike Studio APK from Releases (or build from source)
 #    Once Bike Studio is installed, you can install OpenRide, Grupetto, and AfferFree right from App Updates on the bike.
-./scripts/bikestudio-ctl install bike-studio-v0.9.4.apk
+./scripts/bikestudio-ctl install bike-studio-v0.9.5.apk
 
 # 3. On the bike screen: set Bike Studio as Default Home (Settings -> Default apps -> Home app)
 
