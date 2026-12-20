@@ -107,10 +107,7 @@ First-time users often wonder why there are two cycling apps:
 - **OpenRide** is where you browse and take free coached classes. It can also show its own built-in stats.
 - **Grupetto** runs a richer floating stats bar over *any* app (Netflix, YouTube, OpenRide, etc.) and broadcasts your bike's power/cadence over Bluetooth & ANT+ so watches, bike computers, or Zwift can read your ride.
 
-In **Customize → Ride Mode**, pick whichever fits how you ride:
-1. **OpenRide + Grupetto (Recommended):** Use **Take a Class** for OpenRide and tap **Grupetto** on Home whenever you want live stats over any app or to connect a watch / Zwift. *(Tip: turn off OpenRide's floating stats in OpenRide Settings so you don't see two sets of numbers at once.)*
-2. **OpenRide Only:** Just OpenRide for classes and stats — nothing extra running.
-3. **Early Access:** Also surfaces test builds if you run beta ride apps.
+*(Tip: if you use both, turn off OpenRide's floating stats inside OpenRide Settings so you don't see two sets of numbers at once. If you also have OpenRide Beta installed alongside Standard, you can pick which version **Take a Class** launches right inside **Updates**.)*
 
 ### Streaming & Music Apps on Your Bike (Netflix, Prime Video, SmartTube, Spotify)
 
@@ -131,13 +128,13 @@ If **Netflix** is already on your bike (Peloton ships it on newer firmware), you
 
 Nothing here roots the tablet or deletes Peloton's software.
 
-- **Right on the bike (no computer needed):** Tap **Restore Peloton** at the bottom of Bike Studio. Step 1 opens Peloton's App Info screen where you tap **Enable**; Step 2 opens Android's Home picker where you pick **Peloton → Always**.
+- **Right on the bike (no computer needed):** Open **Bike Status** in the top bar and scroll to **Restore Original Peloton Home**. Step 1 opens Peloton's App Info screen where you tap **Enable**; Step 2 opens Android's Home picker where you pick **Peloton → Always**.
 - **From a computer (1 command):**
   ```bash
   ./scripts/bikestudio-ctl restore
   ```
 
-> **Note on Peloton updates:** Occasionally a Peloton system update can re-enable Peloton's sign-in screen or reset your Home app. Bike Studio checks live status on every resume — if anything changes, the top **All set** pill immediately turns yellow/red (**Review setup** / **Finish setup**) and tells you what changed.
+> **Note on Peloton updates:** Occasionally a Peloton system update can re-enable Peloton's sign-in screen or reset your Home app. Bike Studio checks live status on every resume — if anything changes, the top **Bike Status** pill immediately turns yellow/red (**Review setup** / **Finish setup**) and tells you what changed.
 
 ---
 

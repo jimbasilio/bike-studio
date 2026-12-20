@@ -286,7 +286,6 @@ object AppUpdateEngine {
         tracked: List<TrackedApp> = defaultTrackedApps,
     ): List<AppUpdateStatus> {
         val pm = context.packageManager
-        val includePre = prefs.includePrereleases
         val results = mutableListOf<AppUpdateStatus>()
 
         for (app in tracked) {
@@ -309,7 +308,7 @@ object AppUpdateEngine {
                 val cached = prefs.cachedReleasesJson(app.repo)
                 if (cached != null) {
                     val releases = try {
-                        parseReleasesJson(cached, app.assetRegex, includePre, app.prereleaseAssetRegex)
+                        parseReleasesJson(cached, app.assetRegex, false, app.prereleaseAssetRegex)
                     } catch (_: Exception) {
                         emptyList()
                     }
@@ -329,7 +328,7 @@ object AppUpdateEngine {
                 }
             } else {
                 val releases = try {
-                    parseReleasesJson(fetch.json ?: "[]", app.assetRegex, includePre, app.prereleaseAssetRegex)
+                    parseReleasesJson(fetch.json ?: "[]", app.assetRegex, false, app.prereleaseAssetRegex)
                 } catch (ex: Exception) {
                     results.add(
                         AppUpdateStatus(
@@ -361,7 +360,6 @@ object AppUpdateEngine {
         tracked: List<TrackedApp> = defaultTrackedApps,
     ): List<AppUpdateStatus> {
         val pm = context.packageManager
-        val includePre = prefs.includePrereleases
         val results = mutableListOf<AppUpdateStatus>()
         for (app in tracked) {
             val pkgInfo = try {
@@ -377,7 +375,7 @@ object AppUpdateEngine {
             val cached = prefs.cachedReleasesJson(app.repo)
             val releases = if (cached != null) {
                 try {
-                    parseReleasesJson(cached, app.assetRegex, includePre, app.prereleaseAssetRegex)
+                    parseReleasesJson(cached, app.assetRegex, false, app.prereleaseAssetRegex)
                 } catch (_: Exception) {
                     emptyList()
                 }
@@ -393,7 +391,13 @@ object AppUpdateEngine {
         statuses.sortedWith(
             compareByDescending<AppUpdateStatus> { it.isInstalled }
                 .thenByDescending { it.hasUpdate }
-                .thenBy { if (it.app.isSelf) 1 else 0 }
+                .thenBy {
+                    when {
+                        it.app.packageName == AppCatalog.PKG_OPENRIDE -> 0
+                        it.app.isSelf -> 2
+                        else -> 1
+                    }
+                }
                 .thenBy { it.app.displayName.lowercase() },
         )
 

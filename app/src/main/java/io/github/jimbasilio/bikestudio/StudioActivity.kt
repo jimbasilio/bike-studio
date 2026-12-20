@@ -180,41 +180,12 @@ class StudioActivity : Activity() {
             )
         }
 
-        // Top hardware / status header
+        // Top hardware / status header (single entry point per destination)
         val header = StudioTheme.row(this)
         val brand = StudioTheme.label(this, "BIKE STUDIO", 20f, StudioTheme.LAVENDER, bold = true).apply {
             letterSpacing = 0.19f
         }
         header.addView(brand, LinearLayout.LayoutParams(0, StudioTheme.dp(this, 50), 1f))
-
-        healthPill = headerPill("●  Checking…", StudioTheme.MUTED) {
-            healthReport?.let { openBikeHealth(it, focusReturnToStock = false) }
-        }
-        header.addView(
-            healthPill,
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(this, 44)).apply {
-                rightMargin = StudioTheme.dp(this@StudioActivity, 12)
-            },
-        )
-
-        updatesPill = headerPill("↑  Updates", StudioTheme.YELLOW) {
-            openUpdatesDialog()
-        }.apply {
-            visibility = View.GONE
-            background = StudioTheme.surface(
-                this@StudioActivity,
-                StudioTheme.HERO_TOP,
-                StudioTheme.TOOL_BOT,
-                StudioTheme.YELLOW,
-                14,
-            )
-        }
-        header.addView(
-            updatesPill,
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(this, 44)).apply {
-                rightMargin = StudioTheme.dp(this@StudioActivity, 12)
-            },
-        )
 
         headphonesPill = headerPill("🎧  Headphones", StudioTheme.WHITE) {
             openIntent(
@@ -224,6 +195,26 @@ class StudioActivity : Activity() {
         }
         header.addView(
             headphonesPill,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(this, 44)).apply {
+                rightMargin = StudioTheme.dp(this@StudioActivity, 12)
+            },
+        )
+
+        updatesPill = headerPill("Updates", StudioTheme.WHITE) {
+            openUpdatesDialog()
+        }
+        header.addView(
+            updatesPill,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(this, 44)).apply {
+                rightMargin = StudioTheme.dp(this@StudioActivity, 12)
+            },
+        )
+
+        healthPill = headerPill("●  Bike Status", StudioTheme.MUTED) {
+            healthReport?.let { openBikeHealth(it, focusReturnToStock = false) }
+        }
+        header.addView(
+            healthPill,
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(this, 44)).apply {
                 rightMargin = StudioTheme.dp(this@StudioActivity, 20)
             },
@@ -310,20 +301,8 @@ class StudioActivity : Activity() {
         )
         footer.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
 
-        footer.addView(footerTool("Updates") {
-            openUpdatesDialog()
-        })
-        footer.addView(footerTool("Bike Status") {
-            healthReport?.let { openBikeHealth(it, focusReturnToStock = false) }
-        })
-        footer.addView(footerTool("Customize") {
+        footer.addView(footerTool("Customize", subtle = true) {
             StudioDialogs.showCustomize(this, prefs, installedApps) { refreshState() }
-        })
-        footer.addView(footerTool("Settings") {
-            openIntent(Intent(Settings.ACTION_SETTINGS), "Settings")
-        })
-        footer.addView(footerTool("Restore Peloton", subtle = true) {
-            healthReport?.let { openBikeHealth(it, focusReturnToStock = true) }
         })
         page.addView(footer)
 
@@ -376,7 +355,9 @@ class StudioActivity : Activity() {
             )
         }
 
-        val openRidePkg = report.preferredOpenRidePackage
+        val resolved = report.resolvedOpenRide(prefs.preferredOpenRide)
+        val openRidePkg = resolved?.first
+        val activeVariant = resolved?.second
         val headingRow = StudioTheme.row(this)
         if (openRidePkg != null) {
             try {
@@ -394,12 +375,38 @@ class StudioActivity : Activity() {
         }
         val heroTitle = if (openRidePkg != null) "OpenRide" else "Ready to Ride"
         headingRow.addView(StudioTheme.label(this, heroTitle, 64f, StudioTheme.WHITE, bold = true))
+        if (activeVariant == OpenRideVariant.BETA) {
+            val betaBadge = StudioTheme.label(this, "BETA", 15f, StudioTheme.LAVENDER, bold = true).apply {
+                gravity = Gravity.CENTER
+                letterSpacing = 0.12f
+                background = StudioTheme.surface(
+                    this@StudioActivity,
+                    StudioTheme.TOOL_TOP,
+                    StudioTheme.TOOL_BOT,
+                    StudioTheme.LAVENDER,
+                    10,
+                )
+                setPadding(
+                    StudioTheme.dp(this@StudioActivity, 12),
+                    StudioTheme.dp(this@StudioActivity, 5),
+                    StudioTheme.dp(this@StudioActivity, 12),
+                    StudioTheme.dp(this@StudioActivity, 5),
+                )
+            }
+            headingRow.addView(
+                betaBadge,
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    leftMargin = StudioTheme.dp(this@StudioActivity, 14)
+                    gravity = Gravity.CENTER_VERTICAL
+                },
+            )
+        }
         content.addView(headingRow)
 
         val subtitleText = if (openRidePkg != null) {
             "Guided classes with live ride stats"
         } else {
-            "Get OpenRide for guided classes, or open Grupetto for ride stats"
+            "Install OpenRide in Updates for guided classes, or open Grupetto for ride stats"
         }
         content.addView(StudioTheme.label(this, subtitleText, 22f, StudioTheme.SUBTITLE))
 
@@ -408,43 +415,27 @@ class StudioActivity : Activity() {
         }
 
         if (openRidePkg != null) {
+            val launchName = if (activeVariant == OpenRideVariant.BETA) "OpenRide Beta" else "OpenRide"
             val takeClass = StudioTheme.label(this, "Take a Class  →", 21f, StudioTheme.INK, bold = true).apply {
                 gravity = Gravity.CENTER
                 background = StudioTheme.surface(this@StudioActivity, StudioTheme.YELLOW, StudioTheme.YELLOW, StudioTheme.YELLOW, 18)
                 setPadding(StudioTheme.dp(this@StudioActivity, 26), 0, StudioTheme.dp(this@StudioActivity, 26), 0)
             }
             StudioTheme.bindTouch(this, takeClass, 18) {
-                launchPackage(openRidePkg, "dev.digitalducktape.openride.MainActivity", "OpenRide")
+                launchPackage(openRidePkg, "dev.digitalducktape.openride.MainActivity", launchName)
             }
             actions.addView(
                 takeClass,
                 LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(this, 60)),
             )
         }
-
-        val mode = prefs.rideMode
-        if (mode == RideMode.ADVANCED && report.openRideInstalled && report.openRideBetaInstalled) {
-            val betaBtn = StudioTheme.label(this, "OpenRide Beta  →", 18f, StudioTheme.LAVENDER, bold = true).apply {
-                gravity = Gravity.CENTER
-                background = StudioTheme.surface(this@StudioActivity, StudioTheme.TOOL_TOP, StudioTheme.TOOL_BOT, StudioTheme.PURPLE, 18)
-                setPadding(StudioTheme.dp(this@StudioActivity, 20), 0, StudioTheme.dp(this@StudioActivity, 20), 0)
-            }
-            StudioTheme.bindTouch(this, betaBtn, 18) {
-                launchPackage(AppCatalog.PKG_OPENRIDE_BETA, "dev.digitalducktape.openride.MainActivity", "OpenRide Beta")
-            }
-            actions.addView(
-                betaBtn,
-                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(this, 60)).apply {
-                    if (openRidePkg != null) leftMargin = StudioTheme.dp(this@StudioActivity, 12)
-                },
-            )
-        }
         content.addView(actions)
 
         hero.addView(content, FrameLayout.LayoutParams(-1, -1))
         if (openRidePkg != null) {
+            val launchName = if (activeVariant == OpenRideVariant.BETA) "OpenRide Beta" else "OpenRide"
             StudioTheme.bindTouch(this, hero, 30) {
-                launchPackage(openRidePkg, "dev.digitalducktape.openride.MainActivity", "OpenRide")
+                launchPackage(openRidePkg, "dev.digitalducktape.openride.MainActivity", launchName)
             }
         }
     }
@@ -732,7 +723,7 @@ class StudioActivity : Activity() {
         StudioDialogs.showBikeHealth(
             activity = this,
             report = report,
-            rideMode = prefs.rideMode,
+            preferredOpenRide = prefs.preferredOpenRide,
             focusReturnToStock = focusReturnToStock,
             onOpenHomeSettings = {
                 openIntent(Intent(Settings.ACTION_HOME_SETTINGS), "Home screen settings")
@@ -809,10 +800,10 @@ class StudioActivity : Activity() {
             activity = this,
             prefs = prefs,
             onCheckNow = { triggerUpdateCheck() },
-            onTogglePrereleases = { enabled ->
-                prefs.includePrereleases = enabled
-                refreshCachedUpdates()
-                triggerUpdateCheck()
+            onSelectOpenRideVariant = { variant ->
+                prefs.preferredOpenRide = variant
+                refreshState()
+                renderUpdatesUi()
             },
             onRequestInstallPermission = {
                 openIntent(apkInstaller.unknownSourcesSettingsIntent(), "Install unknown apps setting")
@@ -828,7 +819,8 @@ class StudioActivity : Activity() {
             },
         )
         renderUpdatesUi()
-        if (prefs.lastUpdateCheckMs == 0L && !checkingUpdates) {
+        // Opening Updates is an explicit request for current info: always refresh live.
+        if (!checkingUpdates) {
             triggerUpdateCheck()
         }
     }
@@ -838,13 +830,29 @@ class StudioActivity : Activity() {
         updatesPill?.apply {
             if (available > 0) {
                 text = if (available == 1) "↑  1 update" else "↑  $available updates"
-                visibility = View.VISIBLE
+                setTextColor(StudioTheme.YELLOW)
+                background = StudioTheme.surface(
+                    this@StudioActivity,
+                    StudioTheme.HERO_TOP,
+                    StudioTheme.TOOL_BOT,
+                    StudioTheme.YELLOW,
+                    14,
+                )
             } else {
-                visibility = View.GONE
+                text = "Updates"
+                setTextColor(StudioTheme.WHITE)
+                background = StudioTheme.surface(
+                    this@StudioActivity,
+                    StudioTheme.TOOL_TOP,
+                    StudioTheme.TOOL_BOT,
+                    StudioTheme.TOOL_STROKE,
+                    14,
+                )
             }
         }
         updateDialog?.render(
             statuses = updateStatuses,
+            report = healthReport,
             checking = checkingUpdates,
             progress = apkInstaller.currentState,
             canInstall = apkInstaller.canRequestPackageInstalls(),

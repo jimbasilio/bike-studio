@@ -21,7 +21,7 @@ class UpdateDialogController(
     private val activity: Activity,
     private val prefs: StudioPreferences,
     private val onCheckNow: () -> Unit,
-    private val onTogglePrereleases: (Boolean) -> Unit,
+    private val onSelectOpenRideVariant: (OpenRideVariant) -> Unit,
     private val onRequestInstallPermission: () -> Unit,
     private val onUpdateOne: (AppUpdateStatus) -> Unit,
     private val onUpdateAll: (List<AppUpdateStatus>) -> Unit,
@@ -29,8 +29,11 @@ class UpdateDialogController(
 ) {
     val dialog: Dialog = Dialog(activity)
     private val subtitleView: TextView
+    private val refreshBtn: TextView
     private val bodyContainer: LinearLayout
     private val expandedNotes = mutableMapOf<String, Boolean>()
+    private var checkingNow = false
+    private var busyNow = false
 
     init {
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
@@ -55,11 +58,26 @@ class UpdateDialogController(
         val header = StudioTheme.row(activity)
         val titleCol = StudioTheme.column(activity)
         titleCol.addView(StudioTheme.label(activity, "App Updates", 30f, StudioTheme.WHITE, bold = true))
-        subtitleView = StudioTheme.label(activity, "Official GitHub Releases", 16f, StudioTheme.MUTED).apply {
+        subtitleView = StudioTheme.label(activity, "Checking for updates…", 16f, StudioTheme.MUTED).apply {
             setPadding(0, StudioTheme.dp(activity, 4), 0, 0)
         }
         titleCol.addView(subtitleView)
         header.addView(titleCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+        refreshBtn = StudioTheme.label(activity, "Refresh", 17f, StudioTheme.WHITE, bold = true).apply {
+            gravity = Gravity.CENTER
+            background = StudioTheme.surface(activity, StudioTheme.CARD_TOP, StudioTheme.CARD_BOT, StudioTheme.CARD_STROKE, 16)
+            setPadding(StudioTheme.dp(activity, 22), 0, StudioTheme.dp(activity, 22), 0)
+        }
+        StudioTheme.bindTouch(activity, refreshBtn, 16) {
+            if (!checkingNow && !busyNow) onCheckNow()
+        }
+        header.addView(
+            refreshBtn,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(activity, 52)).apply {
+                rightMargin = StudioTheme.dp(activity, 12)
+            },
+        )
 
         val closeBtn = StudioTheme.label(activity, "Done", 18f, StudioTheme.INK, bold = true).apply {
             gravity = Gravity.CENTER
@@ -94,32 +112,33 @@ class UpdateDialogController(
 
     fun render(
         statuses: List<AppUpdateStatus>,
+        report: BikeHealthReport?,
         checking: Boolean,
         progress: InstallProgress,
         canInstall: Boolean,
     ) {
         if (!dialog.isShowing) return
 
-        val lastChecked = prefs.lastUpdateCheckMs
-        val checkedLabel = when {
-            checking -> "Checking GitHub Releases…"
-            lastChecked <= 0L -> "Not checked yet"
-            else -> "Checked ${formatTimestamp(lastChecked)}"
-        }
-        val availableCount = statuses.count { it.hasUpdate }
-        val summaryPart = when {
-            checking -> "Checking for updates"
-            availableCount == 0 -> "Up to date"
-            availableCount == 1 -> "1 update available"
-            else -> "$availableCount updates available"
-        }
-        subtitleView.text = "$summaryPart  ·  $checkedLabel"
-
-        bodyContainer.removeAllViews()
-
         val busy = progress is InstallProgress.Downloading ||
             progress is InstallProgress.Staging ||
             progress is InstallProgress.AwaitingConfirmation
+        checkingNow = checking
+        busyNow = busy
+
+        refreshBtn.text = if (checking) "Checking…" else "Refresh"
+        refreshBtn.setTextColor(if (checking || busy) StudioTheme.MUTED else StudioTheme.WHITE)
+
+        val lastChecked = prefs.lastUpdateCheckMs
+        val availableCount = statuses.count { it.hasUpdate }
+        subtitleView.text = when {
+            checking && lastChecked > 0L -> "Checking for updates…  ·  Last checked ${formatRecency(lastChecked)}"
+            checking -> "Checking for updates…"
+            availableCount == 0 -> "All apps up to date  ·  ${formatCheckedLabel(lastChecked)}"
+            availableCount == 1 -> "1 update available  ·  ${formatCheckedLabel(lastChecked)}"
+            else -> "$availableCount updates available  ·  ${formatCheckedLabel(lastChecked)}"
+        }
+
+        bodyContainer.removeAllViews()
 
         // 1. One-time install permission prompt if not granted yet
         if (!canInstall) {
@@ -169,15 +188,14 @@ class UpdateDialogController(
             )
         }
 
-        // 2. Top toolbar: Update All + Check Now + Pre-release toggle
-        val toolbar = StudioTheme.row(activity).apply {
-            setPadding(0, 0, 0, StudioTheme.dp(activity, 16))
-        }
-        if (availableCount > 0) {
-            val updateAllLabel = if (availableCount == 1) "Update" else "Update All ($availableCount)"
+        // 2. Batch update button (only when 2+ updates are available)
+        if (availableCount > 1) {
+            val toolbar = StudioTheme.row(activity).apply {
+                setPadding(0, 0, 0, StudioTheme.dp(activity, 16))
+            }
             val updateAllBtn = pillButton(
                 activity,
-                updateAllLabel,
+                "Update All ($availableCount)",
                 if (!busy && canInstall) StudioTheme.YELLOW else StudioTheme.TOOL_TOP,
                 if (!busy && canInstall) StudioTheme.INK else StudioTheme.MUTED,
                 enabled = !busy,
@@ -190,39 +208,10 @@ class UpdateDialogController(
             }
             toolbar.addView(
                 updateAllBtn,
-                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(activity, 48)).apply {
-                    rightMargin = StudioTheme.dp(activity, 12)
-                },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(activity, 48)),
             )
+            bodyContainer.addView(toolbar)
         }
-
-        val checkBtn = pillButton(
-            activity,
-            if (checking) "Checking…" else "Check for Updates",
-            StudioTheme.CARD_TOP,
-            if (checking || busy) StudioTheme.MUTED else StudioTheme.WHITE,
-            enabled = !checking && !busy,
-        ) { onCheckNow() }
-        toolbar.addView(
-            checkBtn,
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(activity, 48)).apply {
-                rightMargin = StudioTheme.dp(activity, 12)
-            },
-        )
-
-        val preEnabled = prefs.includePrereleases
-        val preBtn = pillButton(
-            activity,
-            if (preEnabled) "Beta Updates: On" else "Beta Updates: Off",
-            if (preEnabled) StudioTheme.HERO_TOP else StudioTheme.TOOL_TOP,
-            if (preEnabled) StudioTheme.LAVENDER else StudioTheme.MUTED,
-            enabled = !checking && !busy,
-        ) { onTogglePrereleases(!preEnabled) }
-        toolbar.addView(
-            preBtn,
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(activity, 48)),
-        )
-        bodyContainer.addView(toolbar)
 
         // 3. Active progress / result banner
         renderProgressBanner(progress)?.let { banner ->
@@ -252,7 +241,7 @@ class UpdateDialogController(
 
         for (status in installedList) {
             bodyContainer.addView(
-                buildAppCard(status, busy, canInstall, progress),
+                buildAppCard(status, report, busy, canInstall, progress),
                 LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                     bottomMargin = StudioTheme.dp(activity, 14)
                 },
@@ -268,7 +257,7 @@ class UpdateDialogController(
             )
             for (status in availableList) {
                 bodyContainer.addView(
-                    buildAppCard(status, busy, canInstall, progress),
+                    buildAppCard(status, report, busy, canInstall, progress),
                     LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                         bottomMargin = StudioTheme.dp(activity, 14)
                     },
@@ -385,10 +374,15 @@ class UpdateDialogController(
 
     private fun buildAppCard(
         status: AppUpdateStatus,
+        report: BikeHealthReport?,
         busy: Boolean,
         canInstall: Boolean,
         progress: InstallProgress,
     ): LinearLayout {
+        val showOpenRideSwitcher = status.app.packageName == AppCatalog.PKG_OPENRIDE &&
+            report != null &&
+            report.openRideInstalled &&
+            report.openRideBetaInstalled
         val accentStroke = when {
             status.hasUpdate -> StudioTheme.YELLOW
             status.canFreshInstall -> StudioTheme.CYAN
@@ -438,22 +432,20 @@ class UpdateDialogController(
         val infoCol = StudioTheme.column(activity)
         val titleLine = StudioTheme.row(activity)
         titleLine.addView(StudioTheme.label(activity, status.app.displayName, 21f, StudioTheme.WHITE, bold = true))
-        titleLine.addView(
-            StudioTheme.label(activity, "  ·  ${status.app.repo}", 14f, StudioTheme.MUTED),
-        )
         infoCol.addView(titleLine)
 
         val installedLabel = AppUpdateEngine.formatVersionLabel(status.installedVersion)
         val (versionText, versionColor) = when {
+            showOpenRideSwitcher -> "Choose which installed version opens when you tap Take a Class." to StudioTheme.SUBTITLE
+
             !status.isInstalled && status.canFreshInstall -> {
                 val latest = status.latestRelease!!
-                val preNote = if (latest.prerelease) " (Beta)" else ""
                 val dateNote = if (latest.publishedDate.isNotEmpty()) "  ·  ${latest.publishedDate}" else ""
-                "Not installed  ·  Latest ${AppUpdateEngine.formatVersionLabel(latest.tagName)}$preNote$dateNote" to StudioTheme.CYAN
+                "Not installed  ·  Latest ${AppUpdateEngine.formatVersionLabel(latest.tagName)}$dateNote" to StudioTheme.CYAN
             }
 
             !status.isInstalled && status.error != null -> "Not installed  ·  ${status.error}" to StudioTheme.ORANGE
-            !status.isInstalled -> "Not installed  ·  No stable release yet (try Beta Updates)" to StudioTheme.MUTED
+            !status.isInstalled -> "Not installed  ·  No release available yet" to StudioTheme.MUTED
 
             status.hasUpdate -> {
                 val latest = status.latestRelease!!
@@ -467,8 +459,8 @@ class UpdateDialogController(
             }
 
             status.error != null -> "$installedLabel  ·  ${status.error}" to StudioTheme.ORANGE
-            status.latestRelease == null -> "$installedLabel  ·  No stable release yet" to StudioTheme.MUTED
-            else -> "$installedLabel  ·  Up to date" to StudioTheme.GREEN
+            status.latestRelease == null -> "$installedLabel  ·  No published release yet" to StudioTheme.MUTED
+            else -> "$installedLabel installed" to StudioTheme.MUTED
         }
         infoCol.addView(
             StudioTheme.label(activity, versionText, 15f, versionColor, bold = status.hasUpdate).apply {
@@ -511,12 +503,12 @@ class UpdateDialogController(
                     leftMargin = StudioTheme.dp(activity, 14)
                 },
             )
-        } else {
+        } else if (status.isInstalled && status.latestRelease != null && status.error == null) {
             val badge = StudioTheme.label(
                 activity,
-                if (status.isInstalled && status.latestRelease != null && status.error == null) "✓  Current" else "—",
+                "✓  Up to date",
                 15f,
-                if (status.isInstalled && status.latestRelease != null && status.error == null) StudioTheme.GREEN else StudioTheme.MUTED,
+                StudioTheme.GREEN,
                 bold = true,
             ).apply {
                 setPadding(StudioTheme.dp(activity, 14), 0, StudioTheme.dp(activity, 6), 0)
@@ -524,6 +516,15 @@ class UpdateDialogController(
             topRow.addView(badge)
         }
         card.addView(topRow)
+
+        if (showOpenRideSwitcher && report != null) {
+            card.addView(
+                buildOpenRideVariantRow(report),
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = StudioTheme.dp(activity, 14)
+                },
+            )
+        }
 
         // Changelog section: expanded by default when an update is available, toggleable otherwise
         val notesToShow: List<ReleaseInfo> = when {
@@ -646,8 +647,112 @@ class UpdateDialogController(
             }
         }
 
+    private fun buildOpenRideVariantRow(report: BikeHealthReport): LinearLayout {
+        val selected = prefs.preferredOpenRide
+        val row = StudioTheme.row(activity).apply {
+            gravity = Gravity.FILL_VERTICAL
+        }
+
+        val stdVer = report.openRideVersion?.takeIf { it.isNotEmpty() }
+            ?.let { AppUpdateEngine.formatVersionLabel(it) } ?: "Installed"
+        val betaVer = report.openRideBetaVersion?.takeIf { it.isNotEmpty() }
+            ?.let { AppUpdateEngine.formatVersionLabel(it) } ?: "Installed"
+
+        row.addView(
+            variantOptionCard(
+                title = "Standard",
+                version = "$stdVer  ·  Installed",
+                selected = selected == OpenRideVariant.STANDARD,
+                accent = StudioTheme.GREEN,
+                buttonText = "Use Standard",
+                onPick = { onSelectOpenRideVariant(OpenRideVariant.STANDARD) },
+            ),
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                rightMargin = StudioTheme.dp(activity, 12)
+            },
+        )
+        row.addView(
+            variantOptionCard(
+                title = "Beta",
+                version = "$betaVer  ·  Installed",
+                selected = selected == OpenRideVariant.BETA,
+                accent = StudioTheme.LAVENDER,
+                buttonText = "Use Beta",
+                onPick = { onSelectOpenRideVariant(OpenRideVariant.BETA) },
+            ),
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        return row
+    }
+
+    private fun variantOptionCard(
+        title: String,
+        version: String,
+        selected: Boolean,
+        accent: Int,
+        buttonText: String,
+        onPick: () -> Unit,
+    ): LinearLayout {
+        val box = StudioTheme.column(activity).apply {
+            background = StudioTheme.surface(
+                activity,
+                if (selected) StudioTheme.HERO_TOP else StudioTheme.TOOL_TOP,
+                if (selected) StudioTheme.CARD_BOT else StudioTheme.TOOL_BOT,
+                if (selected) accent else StudioTheme.TOOL_STROKE,
+                16,
+                strokeDp = if (selected) 2 else 1,
+            )
+            setPadding(
+                StudioTheme.dp(activity, 18),
+                StudioTheme.dp(activity, 14),
+                StudioTheme.dp(activity, 18),
+                StudioTheme.dp(activity, 14),
+            )
+        }
+        val header = StudioTheme.row(activity)
+        val textCol = StudioTheme.column(activity)
+        textCol.addView(StudioTheme.label(activity, title, 18f, StudioTheme.WHITE, bold = true))
+        textCol.addView(
+            StudioTheme.label(activity, version, 14f, StudioTheme.MUTED).apply {
+                setPadding(0, StudioTheme.dp(activity, 3), 0, 0)
+            },
+        )
+        header.addView(textCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+        if (selected) {
+            header.addView(
+                StudioTheme.label(activity, "✓  Selected", 15f, accent, bold = true).apply {
+                    setPadding(StudioTheme.dp(activity, 12), 0, 0, 0)
+                },
+            )
+        } else {
+            header.addView(
+                pillButton(activity, buttonText, accent, StudioTheme.INK, enabled = true, onClick = onPick),
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(activity, 42)).apply {
+                    leftMargin = StudioTheme.dp(activity, 12)
+                },
+            )
+        }
+        box.addView(header)
+        if (!selected) {
+            StudioTheme.bindTouch(activity, box, 16, onPick)
+        }
+        return box
+    }
+
     private fun formatMb(bytes: Long): String =
         String.format(Locale.US, "%.1f MB", bytes.toDouble() / (1024.0 * 1024.0))
+
+    private fun formatRecency(ms: Long): String {
+        val ageMs = System.currentTimeMillis() - ms
+        return if (ageMs in 0..60_000L) "just now" else formatTimestamp(ms)
+    }
+
+    private fun formatCheckedLabel(ms: Long): String {
+        if (ms <= 0L) return "Not checked yet"
+        val ageMs = System.currentTimeMillis() - ms
+        return if (ageMs in 0..60_000L) "Checked just now" else "Checked ${formatTimestamp(ms)}"
+    }
 
     private fun formatTimestamp(ms: Long): String =
         SimpleDateFormat("MMM d, h:mm a", Locale.getDefault()).format(Date(ms))

@@ -51,4 +51,31 @@ class BikeHealthTest {
         assertEquals(StorageLevel.LOW to true, BikeHealth.evaluateStorage(475, wasLow = true))
         assertEquals(StorageLevel.HEALTHY to false, BikeHealth.evaluateStorage(500, wasLow = true))
     }
+
+    @Test
+    fun `resolvedOpenRide respects preference and falls back cleanly`() {
+        val base = BikeHealthReport(
+            guardState = GuardState.PROTECTED,
+            isDefaultHome = true,
+            currentHomePackage = "io.github.jimbasilio.bikestudio",
+            pelotonActivityInstalled = true,
+            pelotonActivityDisabled = true,
+            pelotonPluginDisabled = false,
+            openRideInstalled = true,
+            openRideVersion = "1.4.0-real",
+            openRideBetaInstalled = true,
+            openRideBetaVersion = "1.4.0-afferfree-beta",
+            grupettoInstalled = true,
+            grupettoBetaInstalled = false,
+            afferFreeInstalled = true,
+            afferFreeVersion = "0.3.0",
+            storage = StorageStatus(780, 4096, StorageLevel.HEALTHY),
+        )
+        assertEquals(AppCatalog.PKG_OPENRIDE to OpenRideVariant.STANDARD, base.resolvedOpenRide(OpenRideVariant.STANDARD))
+        assertEquals(AppCatalog.PKG_OPENRIDE_BETA to OpenRideVariant.BETA, base.resolvedOpenRide(OpenRideVariant.BETA))
+
+        // If Beta was selected but later uninstalled, fall back to Standard cleanly
+        val stdOnly = base.copy(openRideBetaInstalled = false, openRideBetaVersion = null)
+        assertEquals(AppCatalog.PKG_OPENRIDE to OpenRideVariant.STANDARD, stdOnly.resolvedOpenRide(OpenRideVariant.BETA))
+    }
 }

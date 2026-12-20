@@ -36,7 +36,7 @@ data class StorageStatus(
 
 enum class GuardState(val badge: String, val headline: String, val detail: String, val accent: Int) {
     PROTECTED(
-        "●  All set",
+        "●  Bike Status",
         "You're all set",
         "Bike Studio is your Home screen and opens whenever your bike wakes up.",
         StudioTheme.GREEN,
@@ -63,7 +63,9 @@ data class BikeHealthReport(
     val pelotonActivityDisabled: Boolean,
     val pelotonPluginDisabled: Boolean,
     val openRideInstalled: Boolean,
+    val openRideVersion: String?,
     val openRideBetaInstalled: Boolean,
+    val openRideBetaVersion: String?,
     val grupettoInstalled: Boolean,
     val grupettoBetaInstalled: Boolean,
     val afferFreeInstalled: Boolean,
@@ -74,6 +76,17 @@ data class BikeHealthReport(
         get() = when {
             openRideInstalled -> AppCatalog.PKG_OPENRIDE
             openRideBetaInstalled -> AppCatalog.PKG_OPENRIDE_BETA
+            else -> null
+        }
+
+    fun resolvedOpenRide(preferred: OpenRideVariant): Pair<String, OpenRideVariant>? =
+        when {
+            preferred == OpenRideVariant.BETA && openRideBetaInstalled ->
+                AppCatalog.PKG_OPENRIDE_BETA to OpenRideVariant.BETA
+            openRideInstalled ->
+                AppCatalog.PKG_OPENRIDE to OpenRideVariant.STANDARD
+            openRideBetaInstalled ->
+                AppCatalog.PKG_OPENRIDE_BETA to OpenRideVariant.BETA
             else -> null
         }
 
@@ -138,6 +151,8 @@ object BikeHealth {
         val pluginInfo = getAppInfo(pm, AppCatalog.PKG_PELOTON_PLUGIN_UI)
         val pluginDisabled = pluginInfo != null && !pluginInfo.enabled
 
+        val openRideVer = getVersionName(pm, AppCatalog.PKG_OPENRIDE)
+        val openRideBetaVer = getVersionName(pm, AppCatalog.PKG_OPENRIDE_BETA)
         val afferFreeVersion = getVersionName(pm, AppCatalog.PKG_AFFERFREE)
 
         return BikeHealthReport(
@@ -147,8 +162,10 @@ object BikeHealth {
             pelotonActivityInstalled = pelotonInstalled,
             pelotonActivityDisabled = pelotonDisabled,
             pelotonPluginDisabled = pluginDisabled,
-            openRideInstalled = isInstalled(pm, AppCatalog.PKG_OPENRIDE),
-            openRideBetaInstalled = isInstalled(pm, AppCatalog.PKG_OPENRIDE_BETA),
+            openRideInstalled = openRideVer != null,
+            openRideVersion = openRideVer,
+            openRideBetaInstalled = openRideBetaVer != null,
+            openRideBetaVersion = openRideBetaVer,
             grupettoInstalled = isInstalled(pm, AppCatalog.PKG_GRUPETTO),
             grupettoBetaInstalled = isInstalled(pm, AppCatalog.PKG_GRUPETTO_BETA),
             afferFreeInstalled = afferFreeVersion != null,

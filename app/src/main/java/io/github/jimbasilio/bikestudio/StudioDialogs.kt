@@ -173,70 +173,15 @@ object StudioDialogs {
         val dialog = createModal(
             activity,
             "Customize Home",
-            "Choose how you ride and pin up to ${StudioPreferences.MAX_PINS} apps.",
+            "Pin up to ${StudioPreferences.MAX_PINS} favorite apps on your Home screen.",
             0.80f,
         ) { _, body ->
             renderContent = { container ->
                 container.removeAllViews()
 
-                // 1. Ride mode selector
-                container.addView(
-                    StudioTheme.label(activity, "RIDE MODE", 14f, StudioTheme.LAVENDER, bold = true).apply {
-                        letterSpacing = 0.14f
-                        setPadding(0, 0, 0, StudioTheme.dp(activity, 10))
-                    },
-                )
-                val activeMode = prefs.rideMode
-                for (mode in RideMode.values()) {
-                    val selected = mode == activeMode
-                    val card = StudioTheme.column(activity).apply {
-                        background = StudioTheme.surface(
-                            activity,
-                            if (selected) StudioTheme.HERO_TOP else StudioTheme.CARD_TOP,
-                            if (selected) StudioTheme.HERO_BOT else StudioTheme.CARD_BOT,
-                            if (selected) StudioTheme.YELLOW else StudioTheme.CARD_STROKE,
-                            18,
-                            strokeDp = if (selected) 2 else 1,
-                        )
-                        setPadding(
-                            StudioTheme.dp(activity, 22),
-                            StudioTheme.dp(activity, 14),
-                            StudioTheme.dp(activity, 22),
-                            StudioTheme.dp(activity, 14),
-                        )
-                    }
-                    val titlePrefix = if (selected) "●  " else "○  "
-                    card.addView(
-                        StudioTheme.label(
-                            activity,
-                            titlePrefix + mode.label,
-                            20f,
-                            if (selected) StudioTheme.YELLOW else StudioTheme.WHITE,
-                            bold = true,
-                        ),
-                    )
-                    card.addView(
-                        StudioTheme.label(activity, mode.summary, 15f, StudioTheme.MUTED).apply {
-                            setPadding(StudioTheme.dp(activity, 22), StudioTheme.dp(activity, 4), 0, 0)
-                        },
-                    )
-                    StudioTheme.bindTouch(activity, card, 18) {
-                        prefs.rideMode = mode
-                        onChanged()
-                        renderContent(container)
-                    }
-                    container.addView(
-                        card,
-                        LinearLayout.LayoutParams(
-                            LinearLayout.LayoutParams.MATCH_PARENT,
-                            LinearLayout.LayoutParams.WRAP_CONTENT,
-                        ).apply { bottomMargin = StudioTheme.dp(activity, 10) },
-                    )
-                }
-
-                // 2. Pinned home tiles
+                // Pinned home tiles
                 val pinHeader = StudioTheme.row(activity).apply {
-                    setPadding(0, StudioTheme.dp(activity, 18), 0, StudioTheme.dp(activity, 10))
+                    setPadding(0, 0, 0, StudioTheme.dp(activity, 10))
                 }
                 pinHeader.addView(
                     StudioTheme.label(
@@ -385,7 +330,7 @@ object StudioDialogs {
     fun showBikeHealth(
         activity: Activity,
         report: BikeHealthReport,
-        rideMode: RideMode,
+        preferredOpenRide: OpenRideVariant,
         focusReturnToStock: Boolean = false,
         onOpenHomeSettings: () -> Unit,
         onOpenPelotonAppInfo: (String) -> Unit,
@@ -501,20 +446,22 @@ object StudioDialogs {
                         if (report.afferFreeInstalled) StudioTheme.GREEN else StudioTheme.MUTED,
                     ),
                 )
+                val activeOpenRide = report.resolvedOpenRide(preferredOpenRide)
                 body.addView(
                     statusRow(
                         activity,
-                        "Ride setup",
-                        when (rideMode) {
-                            RideMode.OPENRIDE_ONLY -> "OpenRide built-in stats"
-                            RideMode.FULL_STUDIO, RideMode.ADVANCED ->
-                                if (report.preferredGrupettoPackage != null) {
-                                    "${report.grupettoLabel} stats over any app (tip: turn off OpenRide's floating stats to avoid duplicates)"
+                        "Active class app",
+                        when (activeOpenRide?.second) {
+                            OpenRideVariant.BETA -> "OpenRide Beta (switchable in Updates)"
+                            OpenRideVariant.STANDARD ->
+                                if (report.openRideBetaInstalled) {
+                                    "OpenRide Standard (Beta also installed — switch in Updates)"
                                 } else {
-                                    "OpenRide only (install Grupetto for stats over other apps)"
+                                    "OpenRide"
                                 }
+                            null -> "Not installed (install in Updates)"
                         },
-                        StudioTheme.LAVENDER,
+                        if (activeOpenRide != null) StudioTheme.LAVENDER else StudioTheme.MUTED,
                     ),
                 )
 
@@ -562,7 +509,7 @@ object StudioDialogs {
                 }
                 val storageTop = StudioTheme.row(activity)
                 storageTop.addView(
-                    StudioTheme.label(activity, st.formattedFree(), 21f, StudioTheme.WHITE, bold = true),
+                    StudioTheme.label(activity, "${st.formattedFree()}  ·  ${st.usedPercent}% used", 21f, StudioTheme.WHITE, bold = true),
                     LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
                 )
                 storageTop.addView(

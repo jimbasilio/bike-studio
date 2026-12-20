@@ -2,42 +2,25 @@ package io.github.jimbasilio.bikestudio
 
 import android.content.Context
 
-enum class RideMode(val id: String, val label: String, val summary: String) {
-    FULL_STUDIO(
-        "full_studio",
-        "OpenRide + Grupetto  ·  Recommended",
-        "Take guided classes and see ride stats over any app. Connect your watch with Grupetto.",
-    ),
-    OPENRIDE_ONLY(
-        "openride_only",
-        "OpenRide Only",
-        "Take guided classes with built-in stats — nothing extra running.",
-    ),
-    ADVANCED(
-        "advanced",
-        "Early Access",
-        "Show test versions of ride apps on Home alongside Grupetto.",
-    );
+enum class OpenRideVariant(val id: String) {
+    STANDARD("standard"),
+    BETA("beta");
 
     companion object {
-        fun fromId(raw: String?): RideMode = values().firstOrNull { it.id == raw } ?: FULL_STUDIO
+        fun fromId(raw: String?): OpenRideVariant = values().firstOrNull { it.id == raw } ?: STANDARD
     }
 }
 
 class StudioPreferences(context: Context) {
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    var rideMode: RideMode
-        get() = RideMode.fromId(prefs.getString(KEY_RIDE_MODE, null))
-        set(value) = prefs.edit().putString(KEY_RIDE_MODE, value.id).apply()
+    var preferredOpenRide: OpenRideVariant
+        get() = OpenRideVariant.fromId(prefs.getString(KEY_PREFERRED_OPENRIDE, null))
+        set(value) = prefs.edit().putString(KEY_PREFERRED_OPENRIDE, value.id).apply()
 
     var onboardingComplete: Boolean
         get() = prefs.getBoolean(KEY_ONBOARDING_DONE, false)
         set(value) = prefs.edit().putBoolean(KEY_ONBOARDING_DONE, value).apply()
-
-    var includePrereleases: Boolean
-        get() = prefs.getBoolean(KEY_INCLUDE_PRERELEASES, false)
-        set(value) = prefs.edit().putBoolean(KEY_INCLUDE_PRERELEASES, value).apply()
 
     var lastUpdateCheckMs: Long
         get() = prefs.getLong(KEY_LAST_UPDATE_CHECK_MS, 0L)
@@ -102,13 +85,12 @@ class StudioPreferences(context: Context) {
     companion object {
         const val MAX_PINS = 5
         private const val PREFS_NAME = "bike_studio_v2"
-        private const val KEY_RIDE_MODE = "ride_mode"
+        private const val KEY_PREFERRED_OPENRIDE = "preferred_openride"
         private const val KEY_ONBOARDING_DONE = "onboarding_done"
         private const val KEY_PINNED_APPS = "pinned_packages"
         private const val KEY_LAST_START_MS = "last_start_ms"
         private const val KEY_LAST_START_OK = "last_start_ok"
         private const val KEY_CRASH_STREAK = "crash_streak"
-        private const val KEY_INCLUDE_PRERELEASES = "include_prereleases"
         private const val KEY_LAST_UPDATE_CHECK_MS = "last_update_check_ms"
         private const val KEY_LOW_STORAGE_LATCHED = "low_storage_latched"
     }
