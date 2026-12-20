@@ -31,7 +31,7 @@ Before downloading or installing third-party APKs, confirm with the user:
 1. **Ride apps & sensor driver:**
    - **OpenRide** (recommended for free coached classes): latest release APK from `https://github.com/digitalducktape/OpenRide/releases`
    - **Grupetto** (recommended for floating HUD over Netflix/YouTube + Bluetooth/ANT+ broadcast to watches/Zwift): latest release APK from `https://github.com/doudar/grupetto/releases`
-   - **AfferFree** (open-source USB bike sensor driver for newer firmware): latest USB Host APK (`*-usb*.apk`, never `*-test-key.apk`) from `https://github.com/doudar/AfferFree/releases` (also installable directly on the bike from Bike Studio's **Updates** screen)
+   - **AfferFree** (open-source USB / SensorData bike sensor driver for newer firmware): latest release APK (`AfferFree-*.apk`, e.g. `AfferFree-0.3.0-test-key.apk`) from `https://github.com/doudar/AfferFree/releases` (also installable directly on the bike from Bike Studio's **Updates** screen)
 2. **Ride Mode preference:** `OpenRide + Grupetto` (recommended) vs `OpenRide Only (Simple)`.
 3. **Optional streaming & music apps:** Netflix is often already pre-installed by Peloton (do not reinstall it); **SmartTube**, **Prime Video**, and **Spotify** work well without Google Play Services (official Google apps like YouTube Music require Play Services and won't sign in natively). Only install official/user-requested APKs; never guess sketchy APK mirrors.
 

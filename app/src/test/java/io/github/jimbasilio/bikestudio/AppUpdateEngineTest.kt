@@ -144,7 +144,7 @@ class AppUpdateEngineTest {
     }
 
     @Test
-    fun afferFreeAssetMatchingSelectsUsbAndSkipsTestKey() {
+    fun afferFreeAssetMatchingHandlesTestKeyAndReleaseApks() {
         val afferFree = AppUpdateEngine.defaultTrackedApps.first { it.packageName == AppCatalog.PKG_AFFERFREE }
         val sampleJson = """
             [
@@ -153,12 +153,12 @@ class AppUpdateEngineTest {
                 "name": "AfferFree v0.3.0",
                 "draft": false,
                 "prerelease": false,
-                "published_at": "2026-12-20T12:00:00Z",
-                "body": "- Signed USB release",
+                "published_at": "2026-12-19T22:00:00Z",
+                "body": "- Bike+ USB and Original Bike SensorData",
                 "assets": [
-                  {"name": "AfferFree-0.3.0-test-key.apk", "size": 700000, "browser_download_url": "https://github.com/doudar/AfferFree/releases/download/v0.3.0/AfferFree-0.3.0-test-key.apk"},
-                  {"name": "AfferFree-0.3.0-usb-debug.apk", "size": 900000, "browser_download_url": "https://github.com/doudar/AfferFree/releases/download/v0.3.0/AfferFree-0.3.0-usb-debug.apk"},
-                  {"name": "AfferFree-0.3.0-usb-release.apk", "size": 850000, "browser_download_url": "https://github.com/doudar/AfferFree/releases/download/v0.3.0/AfferFree-0.3.0-usb-release.apk"}
+                  {"name": "AfferFree-0.3.0-cli.zip", "size": 965423, "browser_download_url": "https://github.com/doudar/AfferFree/releases/download/v0.3.0/AfferFree-0.3.0-cli.zip"},
+                  {"name": "AfferFree-0.3.0-client.aar", "size": 12414, "browser_download_url": "https://github.com/doudar/AfferFree/releases/download/v0.3.0/AfferFree-0.3.0-client.aar"},
+                  {"name": "AfferFree-0.3.0-test-key.apk", "size": 710229, "browser_download_url": "https://github.com/doudar/AfferFree/releases/download/v0.3.0/AfferFree-0.3.0-test-key.apk"}
                 ]
               },
               {
@@ -166,10 +166,9 @@ class AppUpdateEngineTest {
                 "name": "AfferFree v0.2.1",
                 "draft": false,
                 "prerelease": true,
-                "published_at": "2026-12-19T12:00:00Z",
+                "published_at": "2026-12-19T17:16:00Z",
                 "body": "- USB Host preview",
                 "assets": [
-                  {"name": "AfferFree-0.2.1-test-key.apk", "size": 706133, "browser_download_url": "https://github.com/doudar/AfferFree/releases/download/v0.2.1/AfferFree-0.2.1-test-key.apk"},
                   {"name": "AfferFree-0.2.1-usb-debug.apk", "size": 920671, "browser_download_url": "https://github.com/doudar/AfferFree/releases/download/v0.2.1/AfferFree-0.2.1-usb-debug.apk"}
                 ]
               }
@@ -178,13 +177,11 @@ class AppUpdateEngineTest {
 
         val stable = AppUpdateEngine.parseReleasesJson(sampleJson, afferFree.assetRegex, includePrereleases = false, prereleaseAssetRegex = afferFree.prereleaseAssetRegex)
         assertEquals(1, stable.size)
-        assertEquals("AfferFree-0.3.0-usb-release.apk", stable[0].apkName)
+        assertEquals("AfferFree-0.3.0-test-key.apk", stable[0].apkName)
 
         val withPre = AppUpdateEngine.parseReleasesJson(sampleJson, afferFree.assetRegex, includePrereleases = true, prereleaseAssetRegex = afferFree.prereleaseAssetRegex)
         assertEquals(2, withPre.size)
-        // Release asset still beats debug asset when both exist on v0.3.0
-        assertEquals("AfferFree-0.3.0-usb-release.apk", withPre[0].apkName)
-        // Pre-release v0.2.1 picks usb-debug and ignores test-key
+        assertEquals("AfferFree-0.3.0-test-key.apk", withPre[0].apkName)
         assertEquals("AfferFree-0.2.1-usb-debug.apk", withPre[1].apkName)
     }
 

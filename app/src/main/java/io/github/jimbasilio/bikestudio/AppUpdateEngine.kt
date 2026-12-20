@@ -73,8 +73,8 @@ object AppUpdateEngine {
             packageName = AppCatalog.PKG_AFFERFREE,
             displayName = "AfferFree",
             repo = "doudar/AfferFree",
-            assetRegex = Regex("^AfferFree-.*-usb(?:-release|-signed)?\\.apk$", RegexOption.IGNORE_CASE),
-            prereleaseAssetRegex = Regex("^AfferFree-.*-usb(?:-release|-signed|-debug)?\\.apk$", RegexOption.IGNORE_CASE),
+            assetRegex = Regex("^AfferFree-.*(?:-usb(?:-release|-signed)?|-release|-signed|-test-key)\\.apk$", RegexOption.IGNORE_CASE),
+            prereleaseAssetRegex = Regex("^AfferFree-.*\\.apk$", RegexOption.IGNORE_CASE),
         ),
         TrackedApp(
             packageName = "io.github.jimbasilio.bikestudio",

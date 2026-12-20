@@ -88,8 +88,9 @@ Make sure `adb` (`android-platform-tools`) is installed and `adb devices` shows 
 # 1. Inspect the bike (read-only)
 ./scripts/bikestudio-ctl doctor
 
-# 2. Install Bike Studio (also install OpenRide / Grupetto APKs with: adb install -r <file>.apk)
-./scripts/bikestudio-ctl install app/build/outputs/apk/debug/app-debug.apk
+# 2. Install the latest signed Bike Studio APK from Releases (or build from source)
+#    Once Bike Studio is installed, you can install OpenRide, Grupetto, and AfferFree right from App Updates on the bike.
+./scripts/bikestudio-ctl install bike-studio-v0.9.2.apk
 
 # 3. On the bike screen: set Bike Studio as Default Home (Settings -> Default apps -> Home app)
 
