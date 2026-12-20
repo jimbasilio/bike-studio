@@ -328,7 +328,9 @@ object AppUpdateEngine {
             if (pkgInfo == null && app.isSelf) continue
 
             val isInstalled = pkgInfo != null
-            if (!isInstalled && app.onlyIfInstalled) continue
+            val needsAfferFreeBridge = app.packageName == AppCatalog.PKG_AFFERFREE &&
+                needsSharedAfferFree(pm)
+            if (!isInstalled && app.onlyIfInstalled && !needsAfferFreeBridge) continue
             if (!app.isSupportedOn(apiLevel) && !isInstalled) {
                 results.add(
                     AppUpdateStatus(
@@ -415,7 +417,9 @@ object AppUpdateEngine {
             if (pkgInfo == null && app.isSelf) continue
 
             val isInstalled = pkgInfo != null
-            if (!isInstalled && app.onlyIfInstalled) continue
+            val needsAfferFreeBridge = app.packageName == AppCatalog.PKG_AFFERFREE &&
+                needsSharedAfferFree(pm)
+            if (!isInstalled && app.onlyIfInstalled && !needsAfferFreeBridge) continue
             if (!app.isSupportedOn(apiLevel) && !isInstalled) {
                 results.add(
                     AppUpdateStatus(
@@ -445,6 +449,26 @@ object AppUpdateEngine {
             results.add(evaluateApp(app, installedVersion, installedCode, releases, isInstalled))
         }
         return sortStatuses(results)
+    }
+
+    private fun needsSharedAfferFree(pm: PackageManager): Boolean {
+        val openRideVer = listOf(AppCatalog.PKG_OPENRIDE, AppCatalog.PKG_OPENRIDE_BETA)
+            .firstNotNullOfOrNull { pkg ->
+                try {
+                    pm.getPackageInfo(pkg, 0).versionName?.trim()
+                } catch (_: Exception) {
+                    null
+                }
+            } ?: return false
+        val hasGrupetto = listOf(AppCatalog.PKG_GRUPETTO, AppCatalog.PKG_GRUPETTO_BETA).any { pkg ->
+            try {
+                pm.getPackageInfo(pkg, 0)
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+        return hasGrupetto && (openRideVer.isEmpty() || compareVersions(openRideVer, "1.5.1") < 0)
     }
 
     private fun versionCodeOf(pkgInfo: PackageInfo?): Long {

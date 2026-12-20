@@ -4,7 +4,10 @@ import android.app.Activity
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
+import android.content.pm.Signature
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -15,6 +18,7 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.concurrent.Executors
 
 sealed class InstallProgress {
@@ -173,6 +177,7 @@ class ApkInstaller(
                 }
                 activeFile = apkFile
                 emit(InstallProgress.Staging(next.app.packageName, next.app.displayName, versionLabel))
+                verifyDownloadedApk(apkFile, next.app.packageName, next.app.displayName)
                 commitPackageSession(apkFile, next.app.packageName, versionLabel)
             } catch (ex: Exception) {
                 activeFile?.delete()
@@ -330,6 +335,73 @@ class ApkInstaller(
         }
     }
 
+    /**
+     * Verifies the downloaded APK's package ID matches [expectedPackageName] and, when upgrading
+     * an already-installed app, confirms signing-certificate SHA-256 continuity before staging
+     * into Android's PackageInstaller.
+     */
+    private fun verifyDownloadedApk(apkFile: File, expectedPackageName: String, displayName: String) {
+        val pm = context.packageManager
+        val archiveInfo = readArchivePackageInfo(pm, apkFile.absolutePath)
+            ?: throw IllegalStateException("Downloaded $displayName APK is unreadable or corrupted.")
+
+        if (archiveInfo.packageName != expectedPackageName) {
+            throw SecurityException(
+                "Package ID mismatch for $displayName (expected $expectedPackageName, got ${archiveInfo.packageName}).",
+            )
+        }
+
+        val installedInfo = readInstalledPackageInfo(pm, expectedPackageName) ?: return
+        val installedDigests = extractSigningDigests(installedInfo)
+        val candidateDigests = extractSigningDigests(archiveInfo)
+        if (!signaturesMatch(installedDigests, candidateDigests)) {
+            throw SecurityException(
+                "Signing key mismatch — installed $displayName uses a different signing certificate than this GitHub release.",
+            )
+        }
+    }
+
+    private fun readArchivePackageInfo(pm: PackageManager, apkPath: String): PackageInfo? = try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            @Suppress("DEPRECATION")
+            pm.getPackageArchiveInfo(apkPath, PackageManager.GET_SIGNING_CERTIFICATES)
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getPackageArchiveInfo(apkPath, PackageManager.GET_SIGNATURES)
+        }
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun readInstalledPackageInfo(pm: PackageManager, pkg: String): PackageInfo? = try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            @Suppress("DEPRECATION")
+            pm.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES)
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getPackageInfo(pkg, PackageManager.GET_SIGNATURES)
+        }
+    } catch (_: PackageManager.NameNotFoundException) {
+        null
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun extractSigningDigests(info: PackageInfo): Set<String> {
+        val sigs: Array<Signature> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val signingInfo = info.signingInfo
+            when {
+                signingInfo == null -> emptyArray()
+                signingInfo.hasMultipleSigners() -> signingInfo.apkContentsSigners
+                else -> signingInfo.signingCertificateHistory
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            info.signatures ?: emptyArray()
+        }
+        return sigs.map { sha256Hex(it.toByteArray()) }.toSet()
+    }
+
     private fun commitPackageSession(apkFile: File, expectedPackageName: String, versionLabel: String) {
         val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
@@ -390,6 +462,18 @@ class ApkInstaller(
         const val ACTION_INSTALL_RESULT = "io.github.jimbasilio.bikestudio.ACTION_INSTALL_RESULT"
         private const val EXTRA_TARGET_PACKAGE = "target_package"
         private const val EXTRA_TARGET_VERSION = "target_version"
+
+        fun sha256Hex(bytes: ByteArray): String =
+            MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+        /**
+         * Returns true when both digest sets are non-empty and share at least one signing cert,
+         * or when Android could not read archive signatures (defers to PackageInstaller).
+         */
+        fun signaturesMatch(installedDigests: Set<String>, candidateDigests: Set<String>): Boolean {
+            if (installedDigests.isEmpty() || candidateDigests.isEmpty()) return true
+            return installedDigests.any { it in candidateDigests }
+        }
 
         fun explainInstallFailure(status: Int, rawMessage: String, displayName: String): String {
             val upper = rawMessage.uppercase()
