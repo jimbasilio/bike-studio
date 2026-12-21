@@ -26,6 +26,7 @@ class UpdateDialogController(
     private val onUpdateOne: (AppUpdateStatus) -> Unit,
     private val onUpdateAll: (List<AppUpdateStatus>) -> Unit,
     private val onGetApps: () -> Unit = {},
+    private val onDismissProgress: () -> Unit = {},
     private val onDismissed: () -> Unit,
 ) {
     val dialog: Dialog = Dialog(activity)
@@ -444,32 +445,24 @@ class UpdateDialogController(
             }
 
             is InstallProgress.Succeeded -> {
-                progressCard(StudioTheme.GREEN).apply {
-                    addView(
-                        StudioTheme.label(
-                            activity,
-                            "✓  Installed ${progress.displayName} ${progress.version}",
-                            17f,
-                            StudioTheme.GREEN,
-                            bold = true,
-                        ),
-                    )
-                }
+                dismissibleProgressCard(
+                    strokeColor = StudioTheme.GREEN,
+                    message = "✓  Installed ${progress.displayName} ${progress.version}",
+                    textColor = StudioTheme.GREEN,
+                    textSizeSp = 17f,
+                    bold = true,
+                )
             }
 
             is InstallProgress.Failed -> {
                 val color = if (progress.cancelled) StudioTheme.MUTED else StudioTheme.RED
-                progressCard(color).apply {
-                    addView(
-                        StudioTheme.label(
-                            activity,
-                            "${progress.displayName}: ${progress.message}",
-                            16f,
-                            color,
-                            bold = !progress.cancelled,
-                        ),
-                    )
-                }
+                dismissibleProgressCard(
+                    strokeColor = color,
+                    message = "${progress.displayName}: ${progress.message}",
+                    textColor = color,
+                    textSizeSp = 16f,
+                    bold = !progress.cancelled,
+                )
             }
         }
     }
@@ -695,6 +688,35 @@ class UpdateDialogController(
         }
 
         return card
+    }
+
+    private fun dismissibleProgressCard(
+        strokeColor: Int,
+        message: String,
+        textColor: Int,
+        textSizeSp: Float,
+        bold: Boolean,
+    ): LinearLayout = progressCard(strokeColor).apply {
+        val row = StudioTheme.row(activity)
+        row.addView(
+            StudioTheme.label(activity, message, textSizeSp, textColor, bold = bold),
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        val dismissBtn = StudioTheme.label(activity, "✕", 16f, StudioTheme.MUTED, bold = true).apply {
+            gravity = Gravity.CENTER
+            contentDescription = "Dismiss message"
+            minimumWidth = StudioTheme.dp(activity, 44)
+            minimumHeight = StudioTheme.dp(activity, 44)
+            setPadding(StudioTheme.dp(activity, 12), StudioTheme.dp(activity, 8), StudioTheme.dp(activity, 12), StudioTheme.dp(activity, 8))
+        }
+        StudioTheme.bindTouch(activity, dismissBtn, 10) { onDismissProgress() }
+        row.addView(
+            dismissBtn,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                leftMargin = StudioTheme.dp(activity, 12)
+            },
+        )
+        addView(row)
     }
 
     private fun progressCard(strokeColor: Int): LinearLayout =

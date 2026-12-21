@@ -147,6 +147,7 @@ class StudioActivity : Activity() {
             val filter = IntentFilter().apply {
                 addAction(Intent.ACTION_PACKAGE_ADDED)
                 addAction(Intent.ACTION_PACKAGE_REMOVED)
+                addAction(Intent.ACTION_PACKAGE_REPLACED)
                 addAction(Intent.ACTION_PACKAGE_CHANGED)
                 addDataScheme("package")
             }
@@ -1641,6 +1642,7 @@ class StudioActivity : Activity() {
 
     private fun refreshCachedUpdates() {
         updateStatuses = AppUpdateEngine.loadCachedStatuses(this, prefs)
+        apkInstaller.reconcilePackageState()
         renderUpdatesUi()
     }
 
@@ -1671,7 +1673,10 @@ class StudioActivity : Activity() {
         updateDialog = UpdateDialogController(
             activity = this,
             prefs = prefs,
-            onCheckNow = { triggerUpdateCheck() },
+            onCheckNow = {
+                apkInstaller.clearTerminalState()
+                triggerUpdateCheck()
+            },
             onSelectOpenRideVariant = { variant ->
                 prefs.preferredOpenRide = variant
                 refreshState()
@@ -1689,8 +1694,14 @@ class StudioActivity : Activity() {
             onGetApps = {
                 handleGetApps()
             },
+            onDismissProgress = {
+                if (apkInstaller.clearTerminalState()) {
+                    renderUpdatesUi()
+                }
+            },
             onDismissed = {
                 updateDialog = null
+                apkInstaller.clearTerminalState()
             },
         )
         renderUpdatesUi()

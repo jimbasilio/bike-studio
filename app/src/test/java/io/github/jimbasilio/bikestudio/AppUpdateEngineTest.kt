@@ -270,4 +270,53 @@ class AppUpdateEngineTest {
         assertTrue(formatted.contains("• Faster 700c vector wheel animation"))
         assertTrue(formatted.contains("• Long-press any app tile for App info"))
     }
+
+    @Test
+    fun shouldClearTerminalStateWhenFailedAppIsUninstalledOrReplaced() {
+        val before = PackageSnapshot(versionCode = 21, lastUpdateTime = 1_000L)
+        val failedInstalled = InstallProgress.Failed(
+            packageName = AppCatalog.PKG_AFFERFREE,
+            displayName = "AfferFree",
+            message = "Security check failed — installed AfferFree was signed differently than this official release.",
+            packageSnapshot = before,
+        )
+
+        // Same installed package -> keep error visible
+        assertFalse(ApkInstaller.shouldClearTerminalState(failedInstalled, before))
+        // User uninstalled the app -> stale error must clear
+        assertTrue(ApkInstaller.shouldClearTerminalState(failedInstalled, null))
+        // User upgraded the app externally -> stale error must clear
+        assertTrue(ApkInstaller.shouldClearTerminalState(failedInstalled, PackageSnapshot(31, 2_000L)))
+        // Same version reinstalled (e.g. different signing key, new lastUpdateTime) -> stale error must clear
+        assertTrue(ApkInstaller.shouldClearTerminalState(failedInstalled, PackageSnapshot(21, 2_000L)))
+
+        // Failed fresh install (not installed before) stays while still not installed, clears once installed
+        val failedFresh = InstallProgress.Failed(
+            packageName = AppCatalog.PKG_AFFERFREE,
+            displayName = "AfferFree",
+            message = "Download failed",
+            packageSnapshot = null,
+        )
+        assertFalse(ApkInstaller.shouldClearTerminalState(failedFresh, null))
+        assertTrue(ApkInstaller.shouldClearTerminalState(failedFresh, PackageSnapshot(31, 3_000L)))
+
+        // Succeeded banner stays while post-install snapshot matches, clears if subsequently uninstalled
+        val succeeded = InstallProgress.Succeeded(
+            packageName = AppCatalog.PKG_AFFERFREE,
+            displayName = "AfferFree",
+            version = "v0.3.1",
+            packageSnapshot = PackageSnapshot(31, 3_000L),
+        )
+        assertFalse(ApkInstaller.shouldClearTerminalState(succeeded, PackageSnapshot(31, 3_000L)))
+        assertTrue(ApkInstaller.shouldClearTerminalState(succeeded, null))
+
+        // Active/idle states are never cleared by package reconciliation
+        assertFalse(ApkInstaller.shouldClearTerminalState(InstallProgress.Idle, null))
+        assertFalse(
+            ApkInstaller.shouldClearTerminalState(
+                InstallProgress.AwaitingConfirmation(AppCatalog.PKG_AFFERFREE, "AfferFree", "v0.3.1"),
+                null,
+            ),
+        )
+    }
 }

@@ -49,6 +49,7 @@ sealed class InstallProgress {
         val packageName: String,
         val displayName: String,
         val version: String,
+        val packageSnapshot: PackageSnapshot? = null,
     ) : InstallProgress()
 
     data class Failed(
@@ -56,8 +57,14 @@ sealed class InstallProgress {
         val displayName: String,
         val message: String,
         val cancelled: Boolean = false,
+        val packageSnapshot: PackageSnapshot? = null,
     ) : InstallProgress()
 }
+
+data class PackageSnapshot(
+    val versionCode: Long,
+    val lastUpdateTime: Long,
+)
 
 class ApkInstaller(
     private val context: Context,
@@ -67,7 +74,9 @@ class ApkInstaller(
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    private val stateLock = Any()
     private val queue = ArrayDeque<AppUpdateStatus>()
+    @Volatile
     private var activeItem: AppUpdateStatus? = null
     private var activeFile: File? = null
     private var queueTotal = 0
@@ -78,6 +87,45 @@ class ApkInstaller(
         private set
 
     fun isBusy(): Boolean = activeItem != null
+
+    /**
+     * Clears any terminal install banner ([InstallProgress.Failed] or [InstallProgress.Succeeded])
+     * when no install is currently active. Returns true if state changed back to [InstallProgress.Idle].
+     */
+    fun clearTerminalState(): Boolean = synchronized(stateLock) {
+        if (isBusy()) return@synchronized false
+        val state = currentState
+        if (state is InstallProgress.Succeeded || state is InstallProgress.Failed) {
+            currentState = InstallProgress.Idle
+            true
+        } else {
+            false
+        }
+    }
+
+    /**
+     * Clears a stale terminal banner if the target package was installed, uninstalled, or updated
+     * outside this install attempt (for example, uninstalling an app after a signing-key mismatch).
+     */
+    fun reconcilePackageState(): Boolean {
+        if (isBusy()) return false
+        val state = currentState
+        val pkg = when (state) {
+            is InstallProgress.Succeeded -> state.packageName
+            is InstallProgress.Failed -> state.packageName
+            else -> return false
+        }
+        val currentSnapshot = readPackageSnapshot(pkg)
+        if (!shouldClearTerminalState(state, currentSnapshot)) return false
+        return synchronized(stateLock) {
+            if (!isBusy() && currentState === state) {
+                currentState = InstallProgress.Idle
+                true
+            } else {
+                false
+            }
+        }
+    }
 
     fun canRequestPackageInstalls(): Boolean =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -132,9 +180,16 @@ class ApkInstaller(
         val release = next.latestRelease
         val url = release?.apkDownloadUrl
         if (release == null || url == null || !AppUpdateEngine.isAllowedDownloadUrl(url)) {
-            emit(InstallProgress.Failed(next.app.packageName, next.app.displayName, "No compatible update file was found for this release."))
             activeItem = null
             queue.clear()
+            emit(
+                InstallProgress.Failed(
+                    packageName = next.app.packageName,
+                    displayName = next.app.displayName,
+                    message = "No compatible update file was found for this release.",
+                    packageSnapshot = readPackageSnapshot(next.app.packageName),
+                ),
+            )
             return
         }
 
@@ -189,6 +244,7 @@ class ApkInstaller(
                         packageName = next.app.packageName,
                         displayName = next.app.displayName,
                         message = ex.message ?: "Download or install setup failed.",
+                        packageSnapshot = readPackageSnapshot(next.app.packageName),
                     ),
                 )
             }
@@ -223,7 +279,14 @@ class ApkInstaller(
                 activeFile?.delete()
                 activeFile = null
                 activeItem = null
-                emit(InstallProgress.Succeeded(pkg, displayName, version))
+                emit(
+                    InstallProgress.Succeeded(
+                        packageName = pkg,
+                        displayName = displayName,
+                        version = version,
+                        packageSnapshot = readPackageSnapshot(pkg),
+                    ),
+                )
                 if (queue.isNotEmpty()) {
                     mainHandler.postDelayed({ startNextInQueue() }, 500L)
                 } else {
@@ -236,7 +299,15 @@ class ApkInstaller(
                 activeFile = null
                 activeItem = null
                 queue.clear()
-                emit(InstallProgress.Failed(pkg, displayName, "Install cancelled.", cancelled = true))
+                emit(
+                    InstallProgress.Failed(
+                        packageName = pkg,
+                        displayName = displayName,
+                        message = "Install cancelled.",
+                        cancelled = true,
+                        packageSnapshot = readPackageSnapshot(pkg),
+                    ),
+                )
             }
 
             else -> {
@@ -251,7 +322,14 @@ class ApkInstaller(
         activeFile = null
         activeItem = null
         queue.clear()
-        emit(InstallProgress.Failed(pkg, displayName, message))
+        emit(
+            InstallProgress.Failed(
+                packageName = pkg,
+                displayName = displayName,
+                message = message,
+                packageSnapshot = readPackageSnapshot(pkg),
+            ),
+        )
     }
 
     private fun downloadApk(
@@ -449,8 +527,25 @@ class ApkInstaller(
         }
     }
 
+    private fun readPackageSnapshot(pkg: String): PackageSnapshot? = try {
+        val info = context.packageManager.getPackageInfo(pkg, 0)
+        val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            info.versionCode.toLong()
+        }
+        PackageSnapshot(versionCode = versionCode, lastUpdateTime = info.lastUpdateTime)
+    } catch (_: PackageManager.NameNotFoundException) {
+        null
+    } catch (_: Exception) {
+        null
+    }
+
     private fun emit(progress: InstallProgress) {
-        currentState = progress
+        synchronized(stateLock) {
+            currentState = progress
+        }
         mainHandler.post { onStateChanged(progress) }
     }
 
@@ -474,6 +569,13 @@ class ApkInstaller(
             if (installedDigests.isEmpty() || candidateDigests.isEmpty()) return true
             return installedDigests.any { it in candidateDigests }
         }
+
+        fun shouldClearTerminalState(state: InstallProgress, currentSnapshot: PackageSnapshot?): Boolean =
+            when (state) {
+                is InstallProgress.Succeeded -> state.packageSnapshot != currentSnapshot
+                is InstallProgress.Failed -> state.packageSnapshot != currentSnapshot
+                else -> false
+            }
 
         fun explainInstallFailure(status: Int, rawMessage: String, displayName: String): String {
             val upper = rawMessage.uppercase()
