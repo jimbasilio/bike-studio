@@ -1,6 +1,7 @@
 package io.github.jimbasilio.bikestudio
 
 import android.app.Activity
+import android.app.ActivityOptions
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -69,6 +70,7 @@ data class PackageSnapshot(
 
 class ApkInstaller(
     private val context: Context,
+    private val prefs: StudioPreferences,
     private val onStateChanged: (InstallProgress) -> Unit,
     private val onBatchComplete: () -> Unit,
 ) {
@@ -291,6 +293,7 @@ class ApkInstaller(
                 if (confirmIntent != null) {
                     emit(InstallProgress.AwaitingConfirmation(pkg, displayName, version))
                     try {
+                        stripGrantUriFlags(confirmIntent)
                         activity.startActivity(confirmIntent)
                     } catch (ex: Exception) {
                         finishWithFailure(pkg, displayName, "Couldn't open Android installer: ${ex.message}")
@@ -365,6 +368,7 @@ class ApkInstaller(
             activeSessionId = PackageInstaller.SessionInfo.INVALID_ID
             confirmedSessionId = PackageInstaller.SessionInfo.INVALID_ID
         }
+        prefs.clearPendingSelfUpdate()
     }
 
     private fun downloadApk(
@@ -540,18 +544,46 @@ class ApkInstaller(
                     session.fsync(out)
                 }
             }
-            val resultIntent = Intent(ACTION_INSTALL_RESULT).apply {
-                setPackage(context.packageName)
-                putExtra(EXTRA_INSTALLER_ID, installerId)
-                putExtra(EXTRA_TARGET_PACKAGE, expectedPackageName)
-                putExtra(EXTRA_TARGET_VERSION, versionLabel)
-            }
             val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
             } else {
                 PendingIntent.FLAG_UPDATE_CURRENT
             }
-            val pending = PendingIntent.getBroadcast(context, sessionId, resultIntent, flags)
+            val pending = if (expectedPackageName == context.packageName) {
+                // Self-updates kill this process mid-install, so a dynamic BroadcastReceiver dies
+                // before STATUS_SUCCESS. Use a HOME-matching activity PendingIntent so system_server
+                // relaunches Bike Studio into the existing HOME task once dexopt finishes.
+                val selfNonce = UUID.randomUUID().toString()
+                prefs.savePendingSelfUpdate(selfNonce, sessionId)
+                val selfIntent = Intent(Intent.ACTION_MAIN).apply {
+                    addCategory(Intent.CATEGORY_HOME)
+                    setPackage(context.packageName)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    putExtra(EXTRA_SELF_INSTALL_RESULT, true)
+                    putExtra(EXTRA_SELF_UPDATE_NONCE, selfNonce)
+                    putExtra(EXTRA_INSTALLER_ID, installerId)
+                    putExtra(EXTRA_TARGET_PACKAGE, expectedPackageName)
+                    putExtra(EXTRA_TARGET_VERSION, versionLabel)
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    val opts = ActivityOptions.makeBasic()
+                        .setPendingIntentCreatorBackgroundActivityStartMode(
+                            ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED,
+                        )
+                        .toBundle()
+                    PendingIntent.getActivity(context, sessionId, selfIntent, flags, opts)
+                } else {
+                    PendingIntent.getActivity(context, sessionId, selfIntent, flags)
+                }
+            } else {
+                val resultIntent = Intent(ACTION_INSTALL_RESULT).apply {
+                    setPackage(context.packageName)
+                    putExtra(EXTRA_INSTALLER_ID, installerId)
+                    putExtra(EXTRA_TARGET_PACKAGE, expectedPackageName)
+                    putExtra(EXTRA_TARGET_VERSION, versionLabel)
+                }
+                PendingIntent.getBroadcast(context, sessionId, resultIntent, flags)
+            }
             session.commit(pending.intentSender)
         } catch (ex: Exception) {
             clearActiveSession()
@@ -596,9 +628,68 @@ class ApkInstaller(
 
     companion object {
         const val ACTION_INSTALL_RESULT = "io.github.jimbasilio.bikestudio.ACTION_INSTALL_RESULT"
+        const val EXTRA_SELF_INSTALL_RESULT = "self_install_result"
+        const val EXTRA_SELF_UPDATE_NONCE = "self_update_nonce"
         private const val EXTRA_INSTALLER_ID = "installer_id"
-        private const val EXTRA_TARGET_PACKAGE = "target_package"
-        private const val EXTRA_TARGET_VERSION = "target_version"
+        const val EXTRA_TARGET_PACKAGE = "target_package"
+        const val EXTRA_TARGET_VERSION = "target_version"
+
+        fun stripGrantUriFlags(intent: Intent) {
+            intent.flags = intent.flags and (
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+                ).inv()
+        }
+
+        fun isSelfInstallResultIntent(intent: Intent?): Boolean {
+            if (intent == null) return false
+            if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return false
+            return intent.getBooleanExtra(EXTRA_SELF_INSTALL_RESULT, false)
+        }
+
+        fun clearSelfInstallResultExtras(intent: Intent) {
+            intent.removeExtra(EXTRA_SELF_INSTALL_RESULT)
+            intent.removeExtra(EXTRA_SELF_UPDATE_NONCE)
+            intent.removeExtra(EXTRA_INSTALLER_ID)
+            intent.removeExtra(EXTRA_TARGET_PACKAGE)
+            intent.removeExtra(EXTRA_TARGET_VERSION)
+            intent.removeExtra(PackageInstaller.EXTRA_STATUS)
+            intent.removeExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+            intent.removeExtra(PackageInstaller.EXTRA_SESSION_ID)
+            intent.removeExtra(Intent.EXTRA_INTENT)
+        }
+
+        fun isValidSelfUpdateColdStart(
+            expectedNonce: String?,
+            receivedNonce: String?,
+            expectedSessionId: Int,
+            receivedSessionId: Int,
+        ): Boolean {
+            if (expectedNonce.isNullOrBlank() || receivedNonce != expectedNonce) return false
+            if (expectedSessionId == PackageInstaller.SessionInfo.INVALID_ID) return false
+            if (receivedSessionId != PackageInstaller.SessionInfo.INVALID_ID && receivedSessionId != expectedSessionId) {
+                return false
+            }
+            return true
+        }
+
+        fun formatSelfUpdateToast(
+            status: Int,
+            targetPackage: String?,
+            selfPackage: String,
+            version: String?,
+        ): String? {
+            if (status != PackageInstaller.STATUS_SUCCESS) return null
+            if (targetPackage != selfPackage) return null
+            val cleanVer = version?.trim().orEmpty()
+            return if (cleanVer.isNotEmpty()) {
+                "Bike Studio updated to $cleanVer"
+            } else {
+                "Bike Studio updated"
+            }
+        }
 
         fun sha256Hex(bytes: ByteArray): String =
             MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }

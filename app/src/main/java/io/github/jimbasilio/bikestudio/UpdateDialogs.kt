@@ -432,7 +432,7 @@ class UpdateDialogController(
 
             is InstallProgress.AwaitingConfirmation -> {
                 val promptText = if (progress.packageName == activity.packageName) {
-                    "Tap Update on Android's prompt. Bike Studio will briefly close while updating — press Home if it doesn't reopen automatically."
+                    "Tap Update on Android's prompt. Bike Studio will briefly restart while updating."
                 } else {
                     "Tap Install or Update on Android's prompt to finish ${progress.displayName} ${progress.version}."
                 }

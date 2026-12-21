@@ -185,6 +185,27 @@ class StudioPreferences(context: Context) {
             .apply()
     }
 
+    val pendingSelfUpdateNonce: String?
+        get() = prefs.getString(KEY_PENDING_SELF_UPDATE_NONCE, null)
+
+    val pendingSelfUpdateSessionId: Int
+        get() = prefs.getInt(KEY_PENDING_SELF_UPDATE_SESSION, -1)
+
+    /** Uses synchronous commit() so the nonce survives SIGKILL during a self-update. */
+    fun savePendingSelfUpdate(nonce: String, sessionId: Int) {
+        prefs.edit()
+            .putString(KEY_PENDING_SELF_UPDATE_NONCE, nonce)
+            .putInt(KEY_PENDING_SELF_UPDATE_SESSION, sessionId)
+            .commit()
+    }
+
+    fun clearPendingSelfUpdate() {
+        prefs.edit()
+            .remove(KEY_PENDING_SELF_UPDATE_NONCE)
+            .remove(KEY_PENDING_SELF_UPDATE_SESSION)
+            .apply()
+    }
+
     companion object {
         const val MAX_PINS = 5
         private const val PREFS_NAME = "bike_studio_v2"
@@ -199,5 +220,7 @@ class StudioPreferences(context: Context) {
         private const val KEY_CRASH_STREAK = "crash_streak"
         private const val KEY_LAST_UPDATE_CHECK_MS = "last_update_check_ms"
         private const val KEY_LOW_STORAGE_LATCHED = "low_storage_latched"
+        private const val KEY_PENDING_SELF_UPDATE_NONCE = "pending_self_update_nonce"
+        private const val KEY_PENDING_SELF_UPDATE_SESSION = "pending_self_update_session"
     }
 }

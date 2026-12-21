@@ -452,4 +452,43 @@ class AppUpdateEngineTest {
             ),
         )
     }
+
+    @Test
+    fun formatSelfUpdateToastOnlyMatchesSuccessfulSelfUpdate() {
+        val selfPkg = "io.github.jimbasilio.bikestudio"
+        assertEquals(
+            "Bike Studio updated to v0.9.11",
+            ApkInstaller.formatSelfUpdateToast(PackageInstaller.STATUS_SUCCESS, selfPkg, selfPkg, "v0.9.11"),
+        )
+        assertEquals(
+            "Bike Studio updated",
+            ApkInstaller.formatSelfUpdateToast(PackageInstaller.STATUS_SUCCESS, selfPkg, selfPkg, ""),
+        )
+        assertNull(
+            ApkInstaller.formatSelfUpdateToast(PackageInstaller.STATUS_FAILURE, selfPkg, selfPkg, "v0.9.11"),
+        )
+        assertEquals(
+            "Bike Studio updated",
+            ApkInstaller.formatSelfUpdateToast(PackageInstaller.STATUS_SUCCESS, selfPkg, selfPkg, null),
+        )
+        assertNull(
+            ApkInstaller.formatSelfUpdateToast(PackageInstaller.STATUS_FAILURE_ABORTED, selfPkg, selfPkg, "v0.9.11"),
+        )
+        assertNull(
+            ApkInstaller.formatSelfUpdateToast(PackageInstaller.STATUS_SUCCESS, AppCatalog.PKG_GRUPETTO, selfPkg, "v0.0.70"),
+        )
+    }
+
+    @Test
+    fun isValidSelfUpdateColdStartRejectsSpoofedOrStaleIntents() {
+        val invalid = PackageInstaller.SessionInfo.INVALID_ID
+        assertTrue(ApkInstaller.isValidSelfUpdateColdStart("nonce-1", "nonce-1", 42, 42))
+        assertTrue(ApkInstaller.isValidSelfUpdateColdStart("nonce-1", "nonce-1", 42, invalid))
+        assertFalse(ApkInstaller.isValidSelfUpdateColdStart("nonce-1", "wrong", 42, 42))
+        assertFalse(ApkInstaller.isValidSelfUpdateColdStart("nonce-1", null, 42, 42))
+        assertFalse(ApkInstaller.isValidSelfUpdateColdStart(null, "nonce-1", 42, 42))
+        assertFalse(ApkInstaller.isValidSelfUpdateColdStart("", "", 42, 42))
+        assertFalse(ApkInstaller.isValidSelfUpdateColdStart("nonce-1", "nonce-1", invalid, 42))
+        assertFalse(ApkInstaller.isValidSelfUpdateColdStart("nonce-1", "nonce-1", 42, 99))
+    }
 }
