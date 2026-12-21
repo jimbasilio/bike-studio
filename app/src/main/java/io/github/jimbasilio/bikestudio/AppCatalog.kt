@@ -79,6 +79,12 @@ object AppCatalog {
         // Listen
         "com.spotify.music" to CuratedMeta("Spotify", AppCategory.LISTEN, StudioTheme.GREEN, 20),
         "com.spotify.tv.android" to CuratedMeta("Spotify", AppCategory.LISTEN, StudioTheme.GREEN, 21),
+        "com.metrolist.music" to CuratedMeta("Metrolist", AppCategory.LISTEN, StudioTheme.RED, 22, subtitle = "YouTube Music"),
+        "com.maxrave.simpmusic" to CuratedMeta("SimpMusic", AppCategory.LISTEN, StudioTheme.RED, 23, subtitle = "YouTube Music"),
+        "com.dd3boh.outertune" to CuratedMeta("OuterTune", AppCategory.LISTEN, StudioTheme.RED, 24, subtitle = "YouTube Music"),
+        "com.pandora.android" to CuratedMeta("Pandora", AppCategory.LISTEN, StudioTheme.CYAN, 34),
+        "com.sirius" to CuratedMeta("SiriusXM", AppCategory.LISTEN, StudioTheme.CYAN, 35),
+        "tv.plex.labs.plexamp" to CuratedMeta("Plexamp", AppCategory.LISTEN, StudioTheme.YELLOW, 36, autoPin = false),
         "com.google.android.apps.youtube.music" to CuratedMeta("YT Music", AppCategory.LISTEN, StudioTheme.RED, 37),
         "com.apple.android.music" to CuratedMeta("Apple Music", AppCategory.LISTEN, StudioTheme.PINK, 38),
         "com.audible.application" to CuratedMeta("Audible", AppCategory.LISTEN, StudioTheme.ORANGE, 39),
@@ -96,7 +102,12 @@ object AppCatalog {
         // Tools
         "com.android.settings" to CuratedMeta("Settings", AppCategory.TOOLS, StudioTheme.MUTED, 500),
         PKG_AFFERFREE to CuratedMeta("AfferFree", AppCategory.TOOLS, StudioTheme.CYAN, 502, subtitle = "Bike Sensor Driver", autoPin = false),
-        "com.aurora.store" to CuratedMeta("Aurora Store", AppCategory.TOOLS, StudioTheme.CYAN, 505),
+        "com.aurora.store" to CuratedMeta("Aurora Store", AppCategory.TOOLS, StudioTheme.CYAN, 505, subtitle = "App Store", autoPin = false),
+        "dev.imranr.obtainium" to CuratedMeta("Obtainium", AppCategory.TOOLS, StudioTheme.LAVENDER, 506, subtitle = "App Updater", autoPin = false),
+        "dev.imranr.obtainium.fdroid" to CuratedMeta("Obtainium", AppCategory.TOOLS, StudioTheme.LAVENDER, 506, subtitle = "App Updater", autoPin = false),
+        "org.fdroid.fdroid" to CuratedMeta("F-Droid", AppCategory.TOOLS, StudioTheme.CYAN, 507, subtitle = "Community Apps", autoPin = false),
+        "com.looker.droidify" to CuratedMeta("Droid-ify", AppCategory.TOOLS, StudioTheme.CYAN, 508, subtitle = "Community Apps", autoPin = false),
+        "com.machiav3lli.fdroid" to CuratedMeta("Neo Store", AppCategory.TOOLS, StudioTheme.CYAN, 509, subtitle = "Community Apps", autoPin = false),
         "app.lawnchair" to CuratedMeta("Lawnchair", AppCategory.TOOLS, StudioTheme.MUTED, 510),
         "com.teslacoilsw.launcher" to CuratedMeta("Nova Launcher", AppCategory.TOOLS, StudioTheme.MUTED, 511),
     )
@@ -220,7 +231,7 @@ object AppCatalog {
         val isGrupetto = isGrupettoPackage(app.packageName)
         val subtitle = when {
             isOpenRide -> "Guided classes with live ride stats"
-            isGrupetto -> "Live ride stats & Bluetooth/ANT+ broadcast"
+            isGrupetto -> "Live ride stats & watch/sensor bridge"
             isExplicitPin -> "Pinned as your primary app"
             app.category == AppCategory.RIDE -> "Ready to ride"
             else -> app.subtitle ?: "Your primary app"
@@ -363,6 +374,33 @@ object AppCatalog {
     /** Removes [targetPkg] from the pinned list while keeping all other slots in order. */
     fun removePinned(current: List<String>, targetPkg: String): List<String> =
         current.filter { it != targetPkg }
+
+    private val appStorePriority: Map<String, Int> = mapOf(
+        "com.aurora.store" to 0,
+        "dev.imranr.obtainium" to 1,
+        "dev.imranr.obtainium.fdroid" to 2,
+        "com.looker.droidify" to 3,
+        "com.machiav3lli.fdroid" to 4,
+        "org.fdroid.fdroid" to 5,
+    )
+
+    /**
+     * Returns installed third-party app stores and GitHub/FOSS updaters in priority order
+     * (Aurora Store first, then Obtainium, then F-Droid clients) for the Get Apps handoff.
+     */
+    fun installedAppStores(installed: List<InstalledApp>): List<InstalledApp> =
+        installed
+            .filter { it.packageName in appStorePriority }
+            .sortedWith(compareBy({ appStorePriority[it.packageName] ?: 999 }, { it.packageName }))
+            .distinctBy { it.label.lowercase() }
+
+    /** Plain-English description of what everyday apps live in a given companion store. */
+    fun appStoreDescription(packageName: String): String = when (packageName) {
+        "com.aurora.store" -> "Find and update everyday apps like Netflix, Spotify, and Prime Video"
+        "dev.imranr.obtainium", "dev.imranr.obtainium.fdroid" ->
+            "Keep community apps like SmartTube and Metrolist up to date"
+        else -> "Install and update community streaming, music, and utility apps"
+    }
 
     fun discoverInstalled(pm: PackageManager): List<InstalledApp> {
         val byPkg = linkedMapOf<String, InstalledApp>()

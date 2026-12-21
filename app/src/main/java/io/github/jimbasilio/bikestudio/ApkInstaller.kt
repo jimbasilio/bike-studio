@@ -132,7 +132,7 @@ class ApkInstaller(
         val release = next.latestRelease
         val url = release?.apkDownloadUrl
         if (release == null || url == null || !AppUpdateEngine.isAllowedDownloadUrl(url)) {
-            emit(InstallProgress.Failed(next.app.packageName, next.app.displayName, "No verified GitHub APK asset found."))
+            emit(InstallProgress.Failed(next.app.packageName, next.app.displayName, "No compatible update file was found for this release."))
             activeItem = null
             queue.clear()
             return
@@ -274,7 +274,7 @@ class ApkInstaller(
         try {
             while (true) {
                 if (!AppUpdateEngine.isAllowedDownloadUrl(currentUrl)) {
-                    throw SecurityException("Blocked non-GitHub download URL.")
+                    throw SecurityException("Blocked untrusted download link.")
                 }
                 conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
                     instanceFollowRedirects = false
@@ -290,16 +290,16 @@ class ApkInstaller(
                     conn.disconnect()
                     currentUrl = URL(URL(currentUrl), loc).toString()
                     hops += 1
-                    if (hops > 5) throw IllegalStateException("Too many redirects downloading APK.")
+                    if (hops > 5) throw IllegalStateException("Download redirected too many times — please try again.")
                     continue
                 }
                 if (code != HttpURLConnection.HTTP_OK) {
-                    throw IllegalStateException("Download failed (HTTP $code).")
+                    throw IllegalStateException("Download failed — check Wi-Fi and try again.")
                 }
                 break
             }
 
-            val connection = conn ?: throw IllegalStateException("No HTTP connection.")
+            val connection = conn ?: throw IllegalStateException("Couldn't connect to download the update.")
             val totalBytes = connection.contentLengthLong.takeIf { it > 0L } ?: expectedSize
             var bytesRead = 0L
             var lastReportMs = 0L
@@ -322,11 +322,11 @@ class ApkInstaller(
                 }
             }
             if (bytesRead <= 0L) {
-                throw IllegalStateException("Downloaded APK file was empty.")
+                throw IllegalStateException("Downloaded update file was empty — please try again.")
             }
             if (finalFile.exists()) finalFile.delete()
             if (!tempFile.renameTo(finalFile)) {
-                throw IllegalStateException("Could not finalize downloaded APK.")
+                throw IllegalStateException("Could not save downloaded update — check free storage.")
             }
             return finalFile
         } finally {
@@ -343,11 +343,11 @@ class ApkInstaller(
     private fun verifyDownloadedApk(apkFile: File, expectedPackageName: String, displayName: String) {
         val pm = context.packageManager
         val archiveInfo = readArchivePackageInfo(pm, apkFile.absolutePath)
-            ?: throw IllegalStateException("Downloaded $displayName APK is unreadable or corrupted.")
+            ?: throw IllegalStateException("Downloaded $displayName update file is unreadable — please try again.")
 
         if (archiveInfo.packageName != expectedPackageName) {
             throw SecurityException(
-                "Package ID mismatch for $displayName (expected $expectedPackageName, got ${archiveInfo.packageName}).",
+                "Downloaded file did not match $displayName — install cancelled for safety.",
             )
         }
 
@@ -356,7 +356,7 @@ class ApkInstaller(
         val candidateDigests = extractSigningDigests(archiveInfo)
         if (!signaturesMatch(installedDigests, candidateDigests)) {
             throw SecurityException(
-                "Signing key mismatch — installed $displayName uses a different signing certificate than this GitHub release.",
+                "Security check failed — installed $displayName was signed differently than this official release.",
             )
         }
     }
@@ -481,11 +481,11 @@ class ApkInstaller(
                 status == PackageInstaller.STATUS_FAILURE_CONFLICT ||
                     upper.contains("UPDATE_INCOMPATIBLE") ||
                     upper.contains("SIGNATURES") ->
-                    "Signing key mismatch — the installed $displayName was signed with a different key than the official GitHub release."
+                    "Security check failed — installed $displayName was signed differently than this official release."
                 status == PackageInstaller.STATUS_FAILURE_STORAGE ->
                     "Not enough free storage on the tablet to install $displayName."
                 status == PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->
-                    "This APK is not compatible with this tablet's Android version."
+                    "This update isn't compatible with this tablet's Android version."
                 status == PackageInstaller.STATUS_FAILURE_BLOCKED ->
                     "Android blocked the installation. Check 'Install unknown apps' permission."
                 rawMessage.isNotBlank() ->

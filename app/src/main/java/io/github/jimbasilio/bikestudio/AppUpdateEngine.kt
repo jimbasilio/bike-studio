@@ -29,7 +29,7 @@ data class TrackedApp(
         26 -> "Android 8"
         24 -> "Android 7"
         21 -> "Android 5"
-        else -> "Android API $minSdk"
+        else -> "Android $minSdk"
     }
 }
 
@@ -509,7 +509,7 @@ object AppUpdateEngine {
                 setRequestProperty("User-Agent", USER_AGENT)
                 prefs.cachedEtag(repo)?.let { setRequestProperty("If-None-Match", it) }
             }
-            when (val code = conn.responseCode) {
+            when (conn.responseCode) {
                 HttpURLConnection.HTTP_OK -> {
                     val body = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
                     val etag = conn.getHeaderField("ETag")
@@ -523,11 +523,11 @@ object AppUpdateEngine {
                     // Repo not published yet (e.g. local dev fork before first release)
                     FetchResult(json = "[]")
                 }
-                403 -> FetchResult(error = "GitHub rate limit reached — try again later")
-                else -> FetchResult(error = "GitHub returned HTTP $code")
+                403 -> FetchResult(error = "Update server is busy — please try again in a few minutes")
+                else -> FetchResult(error = "Couldn't reach the update server — please try again")
             }
         } catch (_: Exception) {
-            FetchResult(error = "Offline or unable to reach GitHub")
+            FetchResult(error = "No internet connection — check Wi-Fi and tap Refresh")
         } finally {
             conn?.disconnect()
         }

@@ -9,7 +9,7 @@ When using a Peloton tablet with third-party riding apps, standard Android launc
 **Bike Studio** provides a clean, dedicated home screen tailored for the bike's display:
 - **Reversible, non-root setup:** no rooting, no permanent changes, and no factory reset needed to go back. You can return to stock Peloton right on the bike in two steps.
 - **Built around open-source riding apps:** launches [OpenRide](https://github.com/digitalducktape/OpenRide) for coached classes, ride history, and a floating metrics card over other apps, and pairs cleanly with [Grupetto](https://github.com/doudar/grupetto) for live overlay metrics and Bluetooth FTMS / ANT+ / DirCon broadcast (Zwift, Garmin, Wahoo, smartwatches).
-- **Adaptive Home & Primary Hero:** automatically discovers installed streaming, music, and training apps (including Android TV apps), adapts the left Hero card automatically (`OpenRide` → `Grupetto` → your ride app, or pin any app via **Customize → Change primary app**), and starts with a clean 2×2 shelf that expands up to 5 favorites using the in-place **Customize** grid editor.
+- **Adaptive Home & Primary Hero:** automatically discovers installed streaming, music, and training apps (including Android TV apps), adapts the left Hero card automatically (`OpenRide` → `Grupetto` → your ride app, or pin any app via **Customize → Change primary app**), and starts with a clean 2×2 grid (3 favorite apps + All Apps) that expands up to 5 favorites using the in-place **Customize** grid editor.
 - **Bike Status, Setup Check & Restore Peloton:** checks whether Bike Studio is the default Home screen, runs read-only **Setup Check** diagnostics (sensor driver overlap, Android version compatibility, `/data` storage headroom) with **Ride Setup** quick guides, and includes a guided two-step flow to restore the original Peloton Home screen anytime.
 - **In-app Updates, Installs & Changelogs:** checks official GitHub Releases for core ride apps (**OpenRide**, **Grupetto**, **AfferFree**, and **Bike Studio**), verifies APK signing certificates before installing updates, shows combined release notes across every version you're behind, and lets you install or update core apps right from the bike with no computer needed after initial setup.
 
@@ -75,21 +75,25 @@ Every setup method below starts with turning on Android's built-in USB Debugging
 
 ## Getting Set Up (Pick the Path That Fits You)
 
-### Option A: Let an AI Agent Do the Setup (Easiest)
+### Option A: Guided Setup with Your AI Assistant (Easiest — 5-Minute Conversation)
 
-If you use a local AI coding assistant (**Gemini CLI**, **Claude Code**, **OpenAI Codex CLI**, **Antigravity**, **Cursor**, etc.), this repo includes an [AGENTS.md](AGENTS.md) playbook and a safe, JSON-emitting helper script (`scripts/bikestudio-ctl`) built specifically so an agent can handle the ADB commands for you without guessing.
+Plug your laptop into the bike and let your local AI assistant run the built-in **[AGENTS.md](AGENTS.md) Day-0 Setup Wizard**. It inspects your tablet's model, Android version, and free storage with `scripts/bikestudio-ctl --json doctor`, asks you 3–4 plain-English questions about how you like to ride and what you watch or listen to, recommends only apps compatible with *your* bike, and waits for your approval before changing anything. Not sure what to pick? Just say **"Give me the standard setup."**
 
-> **Note:** Web-only chat (chatgpt.com, claude.ai, gemini.google.com) can't talk to a USB cable directly — you need a local CLI or IDE agent:
-> - **Gemini CLI** *(free tier available with a personal Google account — rate limits/quotas vary and can change, YMMV)*: install Node.js, run `npx @google/gemini-cli`, and sign in with Google.
-> - **Claude Code** *(paid Claude plan or API key)*: run `claude`.
-> - **OpenAI Codex CLI** *(paid ChatGPT plan or API key)*: run `codex`.
-> - **Antigravity / Cursor**: open a workspace and paste the prompt directly.
+Paste this into your local AI assistant (**Gemini CLI**, **Claude Code**, **OpenAI Codex CLI**, **Antigravity**, or **Cursor**):
 
-Plug your laptop into the bike, open your AI agent, and paste:
+> Clone `https://github.com/jimbasilio/bike-studio` and run the Day-0 setup interview in `AGENTS.md` for my Peloton. Inspect my bike first, recommend a compatible setup, and wait for my approval before making changes.
 
-> Clone `https://github.com/jimbasilio/bike-studio`, read `AGENTS.md`, and help me set up my Peloton tablet without rooting it. Check the bike with `bikestudio-ctl --json doctor`, install Bike Studio plus the latest official releases of OpenRide, Grupetto, and AfferFree (if needed for my firmware), walk me through setting Bike Studio as the default Home screen, and disable the Peloton activation prompt so Bike Studio stays active after sleep/wake.
+> **Note:** Web-only chat (`chatgpt.com`, `claude.ai`, `gemini.google.com`) can't talk to a USB cable directly — you need a local CLI or IDE assistant.
 
-The agent will inspect your bike, install the apps, pause while you select **Bike Studio → Always** on the bike screen, disable the activation prompt only after verifying Home works, and give you the rollback command.
+<details>
+<summary>Quick start for local AI assistants (Gemini CLI, Claude Code, Codex, Antigravity/Cursor)</summary>
+
+- **Gemini CLI** *(free tier available with a personal Google account — rate limits/quotas vary, YMMV)*: install Node.js, run `npx @google/gemini-cli`, and sign in with Google.
+- **Claude Code** *(paid Claude plan or API key)*: run `claude`.
+- **OpenAI Codex CLI** *(paid ChatGPT plan or API key)*: run `codex`.
+- **Antigravity / Cursor**: open a workspace and paste the prompt directly.
+
+</details>
 
 ### Option B: Point-and-Click with OpenPelo (No Terminal)
 
@@ -130,18 +134,28 @@ First-time users often wonder why there are two cycling apps:
 
 *(Tip: if you use both, turn off OpenRide's floating stats inside OpenRide Settings so you don't see two sets of numbers at once. If you also have OpenRide Beta installed alongside Standard, you can pick which version **Take a Class** launches right inside **Updates**.)*
 
-### Streaming & Music Apps on Your Bike (Netflix, Prime Video, SmartTube, Spotify)
+### Streaming & Music Apps on Your Bike (Netflix, Spotify, YouTube Music, SmartTube)
 
-If **Netflix** is already on your bike (Peloton ships it on newer firmware), you don't need to reinstall it — Bike Studio picks it up automatically. When you press Home while watching Netflix, Android normally shrinks Netflix into a small floating video window over Bike Studio and your stats bar. Running `./scripts/bikestudio-ctl protect` turns that mini-window off automatically, or you can toggle it anytime:
+Bike Studio’s built-in **Updates** handles your core riding apps (**OpenRide**, **Grupetto**, **AfferFree**, and **Bike Studio**). For everyday streaming and music apps, Peloton tablets don’t ship with Google Play Services — here is the cleanest way to install and keep them updated:
+
+| What you want | How to get & update it | Notes |
+|---|---|---|
+| **Netflix** | Often pre-installed on Peloton firmware (or via **Aurora Store**) | Bike Studio picks it up automatically; see the mini-window tip below |
+| **Spotify, Apple Music, Pandora, SiriusXM** | **Aurora Store** (official F-Droid / AuroraOSS release, or via OpenPelo) | No Google Play Services needed; OpenRide’s built-in MiniPlayer discovers & controls them automatically |
+| **Prime Video, Disney+, Max, Audible** | **Aurora Store** | Standard Android apps, no Google Play Services needed |
+| **YouTube (TV layout)** | **SmartTube** (official GitHub Releases, OpenPelo, or **Obtainium**) | Purpose-built for big landscape screens |
+| **YouTube Music** | **Metrolist** (`Metrolist-foss.apk` via GitHub Releases, **Obtainium**, or **Droid-ify** / IzzyOnDroid) — or `music.youtube.com` in **Firefox** | Official Google YT Music requires Google Play Services and won’t sign in natively. Metrolist integrates natively with OpenRide’s MiniPlayer *(finish its setup wizard once; same third-party YouTube client caveat as SmartTube)* |
+
+Once **Aurora Store**, **Obtainium**, or **Droid-ify / F-Droid** is installed, Bike Studio’s **`+ Get Apps`** button (in **All Apps**) and **`More Apps ↗`** button (in **Updates**) open it in one tap — no computer needed after initial setup.
+
+**Netflix mini-window tip:** When you press Home while watching Netflix, Android normally shrinks Netflix into a small floating video window over Bike Studio and your stats bar. Running `./scripts/bikestudio-ctl protect` turns that mini-window off automatically, or you can toggle it anytime:
 
 ```bash
 ./scripts/bikestudio-ctl netflix-pip off   # keep Home clean when leaving Netflix
 ./scripts/bikestudio-ctl netflix-pip on    # re-enable Netflix mini-window
 ```
 
-**Prime Video**, **SmartTube**, and **Spotify** also work natively on Peloton tablets (no Google Play Services required). Note that official Google apps like YouTube Music require Google Play Services and won't sign in natively — use SmartTube or a browser instead.
-
-> **Storage tip:** Peloton Bike and Bike+ tablets have a modest `/data` partition (~4 GB usable app space, much of it used by pre-installed system software). The core **Bike Studio + OpenRide + Grupetto + SmartTube** stack uses ~130 MB, leaving plenty of room for Netflix, Prime Video, and Spotify — just keep **Smart Downloads / Offline Downloads** turned off in those apps and aim to keep at least ~400 MB free for smooth updates. Bike Studio monitors free space automatically in **Bike Status** (tap the Storage card to jump straight to Android's Storage breakdown) and alerts you in the top bar if storage gets low.
+> **Storage tip:** Peloton Bike and Bike+ tablets have a modest `/data` partition (~4 GB usable app space, much of it used by pre-installed system software). The core **Bike Studio + OpenRide + Grupetto + SmartTube** stack uses ~130 MB, leaving plenty of room for Netflix, Prime Video, and Spotify/Metrolist — just keep **Smart Downloads / Offline Downloads** turned off in those apps and aim to keep at least ~400 MB free for smooth updates. Bike Studio monitors free space automatically in **Bike Status** (tap the Storage card to jump straight to Android's Storage breakdown) and alerts you in the top bar if storage gets low.
 
 ---
 

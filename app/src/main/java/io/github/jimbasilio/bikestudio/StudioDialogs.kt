@@ -135,6 +135,7 @@ object StudioDialogs {
         apps: List<InstalledApp>,
         onLaunch: (InstalledApp) -> Unit,
         onAppInfo: (InstalledApp) -> Unit = {},
+        onGetApps: () -> Unit = {},
     ): AllAppsHandle {
         val ordered = AppCatalog.allAppsOrdered(apps)
         val animate = areAnimationsEnabled(activity)
@@ -233,6 +234,25 @@ object StudioDialogs {
             },
         )
         header.addView(titleCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+        val getAppsBtn = StudioTheme.label(activity, "+  Get Apps", 17f, StudioTheme.CYAN, bold = true).apply {
+            gravity = Gravity.CENTER
+            background = StudioTheme.surface(activity, StudioTheme.CARD_TOP, StudioTheme.CARD_BOT, StudioTheme.CARD_STROKE, 16)
+            setPadding(StudioTheme.dp(activity, 20), 0, StudioTheme.dp(activity, 20), 0)
+        }
+        StudioTheme.bindTouch(activity, getAppsBtn, 16) {
+            if (!tileHandled && !dismissing) {
+                tileHandled = true
+                dismissOverlay(false)
+                onGetApps()
+            }
+        }
+        header.addView(
+            getAppsBtn,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(activity, 52)).apply {
+                rightMargin = StudioTheme.dp(activity, 12)
+            },
+        )
 
         val closeBtn = StudioTheme.label(activity, "Done", 18f, StudioTheme.INK, bold = true).apply {
             gravity = Gravity.CENTER
@@ -541,13 +561,13 @@ object StudioDialogs {
                 )
             } else if (report.guardState == GuardState.PARTIAL) {
                 banner.addView(
-                    StudioTheme.label(
-                        activity,
-                        "Optional one-time ADB command to keep Bike Studio active across sleep/wake:\nadb shell pm disable-user --user 0 com.peloton.activity",
-                        15f,
-                        StudioTheme.LAVENDER,
-                    ).apply {
-                        setPadding(0, StudioTheme.dp(activity, 10), 0, 0)
+                    computerInstructionsDisclosure(
+                        activity = activity,
+                        summary = "Your rides still work normally. To keep Peloton's sign-in screen hidden after sleep, run a quick one-time step from a computer.",
+                        command = "adb shell pm disable-user --user 0 com.peloton.activity",
+                    ),
+                    LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                        topMargin = StudioTheme.dp(activity, 10)
                     },
                 )
             }
@@ -561,12 +581,20 @@ object StudioDialogs {
 
             // Live system checks
             if (!focusReturnToStock) {
+                val resolvedHomeLabel = report.currentHomePackage?.let { pkg ->
+                    try {
+                        val pm = activity.packageManager
+                        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
                 body.addView(sectionHeading(activity, "STATUS"))
                 body.addView(
                     statusRow(
                         activity,
                         "Home screen",
-                        if (report.isDefaultHome) "Bike Studio" else (report.currentHomePackage ?: "Not set"),
+                        BikeHealth.friendlyHomeLabel(report.isDefaultHome, report.currentHomePackage, resolvedHomeLabel),
                         if (report.isDefaultHome) StudioTheme.GREEN else StudioTheme.RED,
                     ),
                 )
@@ -898,7 +926,7 @@ object StudioDialogs {
             )
             if (report.pelotonPluginDisabled) {
                 step1Row.addView(
-                    primaryActionButton(activity, "Enable Peloton Plugin UI  →", StudioTheme.TOOL_TOP, StudioTheme.LAVENDER) {
+                    primaryActionButton(activity, "Enable Peloton System Screen  →", StudioTheme.TOOL_TOP, StudioTheme.LAVENDER) {
                         dialog.dismiss()
                         onOpenPelotonAppInfo(AppCatalog.PKG_PELOTON_PLUGIN_UI)
                     },
@@ -923,17 +951,15 @@ object StudioDialogs {
                 },
                 LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(activity, 52)).apply {
                     topMargin = StudioTheme.dp(activity, 10)
-                    bottomMargin = StudioTheme.dp(activity, 14)
+                    bottomMargin = StudioTheme.dp(activity, 12)
                 },
             )
 
             rollbackCard.addView(
-                StudioTheme.label(
-                    activity,
-                    "Offline ADB recovery (from any computer):\n" +
-                        "adb shell pm enable com.peloton.activity && adb shell pm enable com.onepeloton.systempluginui",
-                    14f,
-                    StudioTheme.MUTED,
+                computerInstructionsDisclosure(
+                    activity = activity,
+                    summary = "Need to restore from a computer instead?",
+                    command = "adb shell pm enable com.peloton.activity && adb shell pm enable com.onepeloton.systempluginui",
                 ),
             )
             body.addView(rollbackCard)
@@ -1267,4 +1293,248 @@ object StudioDialogs {
             setPadding(StudioTheme.dp(activity, 22), 0, StudioTheme.dp(activity, 22), 0)
             StudioTheme.bindTouch(activity, this, 16, onClick)
         }
+
+    /**
+     * Plain-English note with an optional collapsed disclosure for computer/terminal steps so
+     * everyday riders aren't confronted with raw shell commands unless they explicitly ask.
+     */
+    private fun computerInstructionsDisclosure(
+        activity: Activity,
+        summary: String,
+        command: String,
+    ): LinearLayout {
+        val box = StudioTheme.column(activity)
+        box.addView(StudioTheme.label(activity, summary, 15f, StudioTheme.SUBTITLE))
+
+        var expanded = false
+        val toggle = StudioTheme.label(activity, "Show computer instructions  ▾", 14f, StudioTheme.LAVENDER, bold = true).apply {
+            setPadding(0, StudioTheme.dp(activity, 8), StudioTheme.dp(activity, 12), StudioTheme.dp(activity, 4))
+        }
+        val cmdView = StudioTheme.label(activity, command, 13f, StudioTheme.MUTED).apply {
+            typeface = android.graphics.Typeface.MONOSPACE
+            background = StudioTheme.surface(activity, StudioTheme.TOOL_TOP, StudioTheme.TOOL_BOT, StudioTheme.TOOL_STROKE, 12)
+            setPadding(
+                StudioTheme.dp(activity, 14),
+                StudioTheme.dp(activity, 10),
+                StudioTheme.dp(activity, 14),
+                StudioTheme.dp(activity, 10),
+            )
+            visibility = View.GONE
+        }
+        StudioTheme.bindTouch(activity, toggle, 10) {
+            expanded = !expanded
+            toggle.text = if (expanded) "Hide computer instructions  ▴" else "Show computer instructions  ▾"
+            cmdView.visibility = if (expanded) View.VISIBLE else View.GONE
+        }
+        box.addView(toggle)
+        box.addView(
+            cmdView,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = StudioTheme.dp(activity, 6)
+            },
+        )
+        return box
+    }
+
+    /**
+     * Compact, plain-English Get Apps sheet used when either 2+ app stores are installed
+     * (lets the rider pick by which apps live where) or 0 stores are installed (calm guidance).
+     */
+    fun showGetAppsSheet(
+        activity: Activity,
+        stores: List<InstalledApp>,
+        onLaunchStore: (InstalledApp) -> Unit,
+    ): Dialog {
+        val dialog = Dialog(activity)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+
+        val root = StudioTheme.column(activity).apply {
+            background = StudioTheme.surface(
+                activity,
+                StudioTheme.MODAL_BG,
+                StudioTheme.BG_BOT,
+                StudioTheme.MODAL_STROKE,
+                26,
+                strokeDp = 2,
+            )
+            setPadding(
+                StudioTheme.dp(activity, 34),
+                StudioTheme.dp(activity, 28),
+                StudioTheme.dp(activity, 34),
+                StudioTheme.dp(activity, 28),
+            )
+        }
+
+        val hasStores = stores.isNotEmpty()
+        val header = StudioTheme.row(activity)
+        val titleCol = StudioTheme.column(activity)
+        titleCol.addView(
+            StudioTheme.label(
+                activity,
+                if (hasStores) "Get & Update Apps" else "Get Streaming & Music Apps",
+                28f,
+                StudioTheme.WHITE,
+                bold = true,
+            ),
+        )
+        titleCol.addView(
+            StudioTheme.label(
+                activity,
+                if (hasStores) {
+                    "Choose where to browse or update streaming and music apps."
+                } else {
+                    "No app store is installed on this bike yet."
+                },
+                16f,
+                StudioTheme.MUTED,
+            ).apply { setPadding(0, StudioTheme.dp(activity, 4), 0, 0) },
+        )
+        header.addView(titleCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+        val closeBtn = StudioTheme.label(activity, "Done", 18f, StudioTheme.INK, bold = true).apply {
+            gravity = Gravity.CENTER
+            background = StudioTheme.surface(activity, StudioTheme.YELLOW, StudioTheme.YELLOW, StudioTheme.YELLOW, 16)
+            setPadding(StudioTheme.dp(activity, 24), 0, StudioTheme.dp(activity, 24), 0)
+        }
+        StudioTheme.bindTouch(activity, closeBtn, 16) { dialog.dismiss() }
+        header.addView(closeBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(activity, 52)))
+        root.addView(header)
+
+        val body = StudioTheme.column(activity).apply {
+            setPadding(0, StudioTheme.dp(activity, 22), 0, 0)
+        }
+
+        if (hasStores) {
+            stores.forEachIndexed { idx, store ->
+                val row = StudioTheme.row(activity).apply {
+                    background = StudioTheme.surface(
+                        activity,
+                        StudioTheme.CARD_TOP,
+                        StudioTheme.CARD_BOT,
+                        StudioTheme.CARD_STROKE,
+                        18,
+                    )
+                    setPadding(
+                        StudioTheme.dp(activity, 20),
+                        StudioTheme.dp(activity, 16),
+                        StudioTheme.dp(activity, 22),
+                        StudioTheme.dp(activity, 16),
+                    )
+                }
+                val iconPx = StudioTheme.dp(activity, 48)
+                val iconView: View = if (store.icon != null) {
+                    ImageView(activity).apply {
+                        setImageDrawable(store.icon)
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                    }
+                } else {
+                    StudioTheme.label(
+                        activity,
+                        store.label.take(2).uppercase(),
+                        16f,
+                        StudioTheme.WHITE,
+                        bold = true,
+                    ).apply {
+                        gravity = Gravity.CENTER
+                        background = StudioTheme.surface(activity, StudioTheme.HERO_TOP, StudioTheme.HERO_BOT, store.accentColor, 12)
+                    }
+                }
+                row.addView(
+                    iconView,
+                    LinearLayout.LayoutParams(iconPx, iconPx).apply {
+                        rightMargin = StudioTheme.dp(activity, 18)
+                    },
+                )
+                val infoCol = StudioTheme.column(activity)
+                infoCol.addView(StudioTheme.label(activity, store.label, 20f, StudioTheme.WHITE, bold = true))
+                infoCol.addView(
+                    StudioTheme.label(activity, AppCatalog.appStoreDescription(store.packageName), 15f, StudioTheme.SUBTITLE).apply {
+                        setPadding(0, StudioTheme.dp(activity, 3), 0, 0)
+                    },
+                )
+                row.addView(infoCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(
+                    StudioTheme.label(activity, "Open  →", 16f, StudioTheme.CYAN, bold = true).apply {
+                        setPadding(StudioTheme.dp(activity, 16), 0, 0, 0)
+                    },
+                )
+                StudioTheme.bindTouch(activity, row, 18) {
+                    dialog.dismiss()
+                    onLaunchStore(store)
+                }
+                body.addView(
+                    row,
+                    LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                        if (idx > 0) topMargin = StudioTheme.dp(activity, 12)
+                    },
+                )
+            }
+            body.addView(
+                StudioTheme.label(
+                    activity,
+                    "Tip: Press the Peloton Home button anytime to return to Bike Studio.",
+                    14f,
+                    StudioTheme.MUTED,
+                ).apply { setPadding(0, StudioTheme.dp(activity, 16), 0, 0) },
+            )
+        } else {
+            val card = StudioTheme.column(activity).apply {
+                background = StudioTheme.surface(
+                    activity,
+                    StudioTheme.CARD_TOP,
+                    StudioTheme.CARD_BOT,
+                    StudioTheme.CARD_STROKE,
+                    18,
+                )
+                setPadding(
+                    StudioTheme.dp(activity, 22),
+                    StudioTheme.dp(activity, 20),
+                    StudioTheme.dp(activity, 22),
+                    StudioTheme.dp(activity, 20),
+                )
+            }
+            card.addView(
+                StudioTheme.label(
+                    activity,
+                    "Ride apps update right inside Bike Studio.",
+                    17f,
+                    StudioTheme.WHITE,
+                    bold = true,
+                ),
+            )
+            card.addView(
+                StudioTheme.label(
+                    activity,
+                    "To install Netflix, Spotify, Prime Video, or YouTube apps, add an app store like Aurora Store (for everyday apps) or Obtainium (for community apps like SmartTube and Metrolist) from your computer. Once installed, tapping Get Apps will open it right here.",
+                    15f,
+                    StudioTheme.SUBTITLE,
+                ).apply { setPadding(0, StudioTheme.dp(activity, 8), 0, 0) },
+            )
+            body.addView(card)
+            body.addView(
+                StudioTheme.label(
+                    activity,
+                    "Any app you install on this bike appears automatically in All Apps.",
+                    14f,
+                    StudioTheme.MUTED,
+                ).apply { setPadding(0, StudioTheme.dp(activity, 14), 0, 0) },
+            )
+        }
+
+        root.addView(body)
+
+        dialog.setContentView(root)
+        dialog.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            val dm = activity.resources.displayMetrics
+            setLayout(
+                (dm.widthPixels * 0.64f).toInt(),
+                WindowManager.LayoutParams.WRAP_CONTENT,
+            )
+            addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            setDimAmount(0.68f)
+        }
+        dialog.show()
+        return dialog
+    }
 }

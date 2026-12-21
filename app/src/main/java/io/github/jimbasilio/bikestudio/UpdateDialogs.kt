@@ -25,6 +25,7 @@ class UpdateDialogController(
     private val onRequestInstallPermission: () -> Unit,
     private val onUpdateOne: (AppUpdateStatus) -> Unit,
     private val onUpdateAll: (List<AppUpdateStatus>) -> Unit,
+    private val onGetApps: () -> Unit = {},
     private val onDismissed: () -> Unit,
 ) {
     val dialog: Dialog = Dialog(activity)
@@ -64,6 +65,22 @@ class UpdateDialogController(
         }
         titleCol.addView(subtitleView)
         header.addView(titleCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+        val moreAppsBtn = StudioTheme.label(activity, "More Apps  ↗", 17f, StudioTheme.CYAN, bold = true).apply {
+            gravity = Gravity.CENTER
+            background = StudioTheme.surface(activity, StudioTheme.CARD_TOP, StudioTheme.CARD_BOT, StudioTheme.CARD_STROKE, 16)
+            setPadding(StudioTheme.dp(activity, 20), 0, StudioTheme.dp(activity, 20), 0)
+        }
+        StudioTheme.bindTouch(activity, moreAppsBtn, 16) {
+            dialog.dismiss()
+            onGetApps()
+        }
+        header.addView(
+            moreAppsBtn,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(activity, 52)).apply {
+                rightMargin = StudioTheme.dp(activity, 12)
+            },
+        )
 
         refreshBtn = StudioTheme.label(activity, "Refresh", 17f, StudioTheme.WHITE, bold = true).apply {
             gravity = Gravity.CENTER
@@ -131,12 +148,14 @@ class UpdateDialogController(
 
         val lastChecked = prefs.lastUpdateCheckMs
         val availableCount = statuses.count { it.hasUpdate }
+        val errorCount = statuses.count { it.error != null }
         subtitleView.text = when {
             checking && lastChecked > 0L -> "Checking for updates…  ·  Last checked ${formatRecency(lastChecked)}"
             checking -> "Checking for updates…"
-            availableCount == 0 -> "All apps up to date  ·  ${formatCheckedLabel(lastChecked)}"
-            availableCount == 1 -> "1 update available  ·  ${formatCheckedLabel(lastChecked)}"
-            else -> "$availableCount updates available  ·  ${formatCheckedLabel(lastChecked)}"
+            availableCount == 0 && errorCount > 0 -> "Couldn't check all ride apps  ·  Check Wi-Fi and tap Refresh"
+            availableCount == 0 -> "Ride apps up to date  ·  ${formatCheckedLabel(lastChecked)}"
+            availableCount == 1 -> "1 ride app update available  ·  ${formatCheckedLabel(lastChecked)}"
+            else -> "$availableCount ride app updates available  ·  ${formatCheckedLabel(lastChecked)}"
         }
 
         bodyContainer.removeAllViews()
@@ -229,7 +248,7 @@ class UpdateDialogController(
             bodyContainer.addView(
                 StudioTheme.label(
                     activity,
-                    "No tracked GitHub apps found.",
+                    "No ride apps found to check.",
                     18f,
                     StudioTheme.MUTED,
                 ),
@@ -280,7 +299,7 @@ class UpdateDialogController(
         bodyContainer.addView(
             StudioTheme.label(
                 activity,
-                "Packages download directly from each app's official GitHub Releases page. Android will ask you to confirm each install.",
+                "Ride apps update here (Android asks you to confirm each install). For Netflix, Spotify, or music apps, tap More Apps.",
                 14f,
                 StudioTheme.MUTED,
             ).apply { setPadding(0, StudioTheme.dp(activity, 6), 0, 0) },
@@ -620,9 +639,9 @@ class UpdateDialogController(
             val isExpanded = expandedNotes[status.app.packageName] ?: defaultExpanded
 
             val toggleLabel = when {
-                isExpanded && status.hasUpdate -> "Hide changelog  ▴"
+                isExpanded && status.hasUpdate -> "Hide what's new  ▴"
                 isExpanded -> "Hide release notes  ▴"
-                status.hasUpdate -> "Show changelog (${notesToShow.size})  ▾"
+                status.hasUpdate -> "What's new (${notesToShow.size})  ▾"
                 else -> "View ${AppUpdateEngine.formatVersionLabel(notesToShow.first().tagName)} release notes  ▾"
             }
 
@@ -659,9 +678,9 @@ class UpdateDialogController(
                 expandedNotes[status.app.packageName] = nowExpanded
                 notesBox.visibility = if (nowExpanded) View.VISIBLE else View.GONE
                 toggleView.text = when {
-                    nowExpanded && status.hasUpdate -> "Hide changelog  ▴"
+                    nowExpanded && status.hasUpdate -> "Hide what's new  ▴"
                     nowExpanded -> "Hide release notes  ▴"
-                    status.hasUpdate -> "Show changelog (${notesToShow.size})  ▾"
+                    status.hasUpdate -> "What's new (${notesToShow.size})  ▾"
                     else -> "View ${AppUpdateEngine.formatVersionLabel(notesToShow.first().tagName)} release notes  ▾"
                 }
             }

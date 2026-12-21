@@ -139,7 +139,8 @@ class AppUpdateEngineTest {
             "INSTALL_FAILED_UPDATE_INCOMPATIBLE: Existing package signatures do not match",
             "Grupetto",
         )
-        assertTrue(msg.contains("Signing key mismatch"))
+        assertTrue(msg.contains("Security check failed"))
+        assertTrue(msg.contains("signed differently"))
         assertTrue(msg.contains("Grupetto"))
     }
 
