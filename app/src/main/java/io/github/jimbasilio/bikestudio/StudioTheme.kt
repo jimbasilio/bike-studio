@@ -24,6 +24,7 @@ object StudioTheme {
     const val CARD_TOP = 0xff272033.toInt()
     const val CARD_BOT = 0xff19131f.toInt()
     const val CARD_STROKE = 0xff3d3150.toInt()
+    const val CARD_STROKE_SOFT = 0xff312742.toInt()
 
     const val TOOL_TOP = 0xff221b2c.toInt()
     const val TOOL_BOT = 0xff1a141f.toInt()

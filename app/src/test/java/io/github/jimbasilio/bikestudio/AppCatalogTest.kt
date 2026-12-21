@@ -182,4 +182,44 @@ class AppCatalogTest {
         val none = AppCatalog.resolveHero(null, OpenRideVariant.STANDARD, mediaOnly, apiLevel = 24)
         assertEquals(HeroResolution.ChoosePrimary, none)
     }
+
+    @Test
+    fun `allAppsOrdered places Ride and Watch apps first and Tools last deterministically`() {
+        val installed = listOf(
+            InstalledApp("com.android.gallery3d", null, "Gallery", AppCategory.TOOLS, 0),
+            InstalledApp("com.android.settings", null, "Settings", AppCategory.TOOLS, 0),
+            InstalledApp(AppCatalog.PKG_AFFERFREE, null, "AfferFree", AppCategory.TOOLS, 0),
+            InstalledApp("com.spotify.music", null, "Spotify", AppCategory.LISTEN, 0),
+            InstalledApp("com.silicondust.view", null, "HDHomeRun", AppCategory.OTHER, 0),
+            InstalledApp("com.wbd.stream", null, "Max", AppCategory.WATCH, 0),
+            InstalledApp("com.hbo.hbonow", null, "Max", AppCategory.WATCH, 0),
+            InstalledApp("com.netflix.mediaclient", null, "Netflix", AppCategory.WATCH, 0),
+            InstalledApp(AppCatalog.PKG_OPENRIDE, null, "OpenRide", AppCategory.RIDE, 0),
+            InstalledApp("com.zwift.zwiftgame", null, "Zwift", AppCategory.RIDE, 0),
+            InstalledApp(AppCatalog.PKG_GRUPETTO, null, "Grupetto", AppCategory.RIDE, 0),
+            InstalledApp("org.smarttube.stable", null, "SmartTube", AppCategory.WATCH, 0),
+            InstalledApp("example.zeta", null, "Zebra", AppCategory.OTHER, 0),
+            InstalledApp("example.alpha", null, "apple", AppCategory.OTHER, 0),
+        )
+        val ordered = AppCatalog.allAppsOrdered(installed).map { it.packageName }
+        assertEquals(
+            listOf(
+                AppCatalog.PKG_GRUPETTO,
+                "com.zwift.zwiftgame",
+                AppCatalog.PKG_OPENRIDE,
+                "com.netflix.mediaclient",
+                "org.smarttube.stable",
+                "com.hbo.hbonow",
+                "com.wbd.stream",
+                "com.spotify.music",
+                "example.alpha",
+                "com.silicondust.view",
+                "example.zeta",
+                "com.android.settings",
+                AppCatalog.PKG_AFFERFREE,
+                "com.android.gallery3d",
+            ),
+            ordered,
+        )
+    }
 }

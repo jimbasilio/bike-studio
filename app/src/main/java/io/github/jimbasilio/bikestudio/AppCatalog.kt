@@ -303,6 +303,28 @@ object AppCatalog {
             )
     }
 
+    private fun categoryRank(category: AppCategory): Int = when (category) {
+        AppCategory.RIDE -> 0
+        AppCategory.WATCH -> 1
+        AppCategory.LISTEN -> 2
+        AppCategory.OTHER -> 3
+        AppCategory.TOOLS -> 4
+    }
+
+    /**
+     * Returns all launchable apps in a stable, category-grouped order for the flat All Apps grid:
+     * Ride first, then Watch, Listen, Other, and Tools — preserving fixed spatial muscle memory.
+     */
+    fun allAppsOrdered(installed: List<InstalledApp>): List<InstalledApp> =
+        installed.sortedWith(
+            compareBy<InstalledApp>(
+                { categoryRank(it.category) },
+                { curated[it.packageName]?.defaultPriority ?: 900 },
+                { it.label.lowercase() },
+                { it.packageName },
+            ),
+        )
+
     /**
      * Returns all launchable apps eligible to be pinned as the Primary Hero app,
      * ordered with Ride apps first, then Watch, Listen, Other, and Tools.
@@ -314,17 +336,10 @@ object AppCatalog {
             .filter { !(hasStandardOpenRide && it.packageName == PKG_OPENRIDE_BETA) }
             .sortedWith(
                 compareBy<InstalledApp>(
-                    {
-                        when (it.category) {
-                            AppCategory.RIDE -> 0
-                            AppCategory.WATCH -> 1
-                            AppCategory.LISTEN -> 2
-                            AppCategory.OTHER -> 3
-                            AppCategory.TOOLS -> 4
-                        }
-                    },
+                    { categoryRank(it.category) },
                     { curated[it.packageName]?.defaultPriority ?: 400 },
                     { it.label.lowercase() },
+                    { it.packageName },
                 ),
             )
     }

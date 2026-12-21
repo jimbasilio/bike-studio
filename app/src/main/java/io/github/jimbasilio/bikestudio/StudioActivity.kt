@@ -72,6 +72,7 @@ class StudioActivity : Activity() {
     private var updateStatuses: List<AppUpdateStatus> = emptyList()
     private var checkingUpdates = false
     private var updateDialog: UpdateDialogController? = null
+    private var allAppsOverlay: StudioDialogs.AllAppsHandle? = null
     private var audioRegistered = false
     private var pkgReceiverRegistered = false
     private var installReceiverRegistered = false
@@ -179,6 +180,8 @@ class StudioActivity : Activity() {
         }
         updateDialog?.dialog?.dismiss()
         updateDialog = null
+        allAppsOverlay?.dismiss(false)
+        allAppsOverlay = null
         apkInstaller.shutdown()
         updateExecutor.shutdownNow()
         super.onDestroy()
@@ -186,6 +189,10 @@ class StudioActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if (allAppsOverlay?.isOpen() == true) {
+            allAppsOverlay?.dismiss(true)
+            return
+        }
         when (editState) {
             is EditState.Picking, is EditState.PickingHero, is EditState.Swapping, is EditState.Selected -> {
                 editState = EditState.Browsing
@@ -279,6 +286,7 @@ class StudioActivity : Activity() {
         }
         heroContainer = FrameLayout(this).apply {
             background = StudioTheme.surface(this@StudioActivity, StudioTheme.HERO_TOP, StudioTheme.HERO_BOT, StudioTheme.PURPLE, 30)
+            clipToOutline = true
         }
         grid.addView(heroContainer, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.48f))
 
@@ -1551,7 +1559,7 @@ class StudioActivity : Activity() {
 
         if (!lockedForEdit) {
             StudioTheme.bindTouch(this, inner, 24) {
-                StudioDialogs.showAllApps(
+                allAppsOverlay = StudioDialogs.showAllApps(
                     activity = this@StudioActivity,
                     apps = installedApps,
                     onLaunch = { app ->

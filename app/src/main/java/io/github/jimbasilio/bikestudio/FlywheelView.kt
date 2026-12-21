@@ -2,11 +2,15 @@ package io.github.jimbasilio.bikestudio
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.View
 import kotlin.math.acos
 import kotlin.math.cos
@@ -20,9 +24,10 @@ import kotlin.random.Random
  *
  * Dual ultra-slim studio-lit hoops with 8 crossed tangent filament pairs that dissolve into
  * gossamer motion-blur rings above 180–420 deg/s (eliminating wagon-wheel strobe). Fires a
- * 6.35 s opening sprint on Home launch (1,380 deg/s peak, 1.05x zoom kick, two staggered outer
- * shockwave arcs, 4.7 s quadratic coast into the next studio palette), then repeats periodic
- * sprints. Zero per-frame allocations; halts completely when paused or detached.
+ * 6.35 s opening sprint on Home launch (coiled 0.91x suck-in -> 1.06x POP at 1,380 deg/s peak
+ * with a restrained, left-masked 360-deg Gaussian shockwave ring -> 4.7 s quadratic coast into
+ * the next studio palette), then repeats periodic sprints. Zero per-frame allocations; halts
+ * completely when paused or detached.
  */
 class FlywheelView(context: Context) : View(context) {
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -31,6 +36,9 @@ class FlywheelView(context: Context) : View(context) {
         strokeCap = Paint.Cap.ROUND
     }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val shockMaskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+    }
 
     // Curated dual-tone studio palettes (lead outer hoop, trail inner hoop)
     private val palettes = arrayOf(
@@ -44,6 +52,7 @@ class FlywheelView(context: Context) : View(context) {
 
     // Pre-allocated geometry & buffers (zero allocations in onDraw)
     private val arcRect = RectF()
+    private val shockBounds = RectF()
     private val spokeLines = FloatArray(SPOKE_COUNT * 4)
 
     private var cx = 0f
@@ -62,17 +71,27 @@ class FlywheelView(context: Context) : View(context) {
     private var settledIdx = 0
     private var activeIdx = 1
     private var hasPlayedOpening = false
+    private var requestedRunning = true
+    private var attached = false
     private var active = false
+    private var reducedMotion = false
 
     private val idleTick = Runnable {
         if (active) invalidate()
     }
 
     fun setAnimating(running: Boolean) {
-        if (active == running) return
-        active = running
+        requestedRunning = running
+        updateActiveState()
+    }
+
+    private fun updateActiveState() {
+        val shouldRun = requestedRunning && attached
+        if (active == shouldRun) return
+        active = shouldRun
         removeCallbacks(idleTick)
-        if (running) {
+        if (shouldRun) {
+            reducedMotion = isReducedMotionEnabled()
             lastFrameMs = 0L
             val now = SystemClock.uptimeMillis()
             if (!hasPlayedOpening) {
@@ -80,20 +99,35 @@ class FlywheelView(context: Context) : View(context) {
                 // Short 350 ms opening beat, then full 6.0 s sprint (6.35 s total opening choreography)
                 nextBurstMs = now + OPENING_DELAY_MS
                 burstStrength = 1.0f
-            } else if (burstStartMs < 0L && nextBurstMs == 0L) {
+            } else if (burstStartMs < 0L) {
                 nextBurstMs = now + nextGapMs()
             }
             invalidate()
+        } else if (burstStartMs >= 0L) {
+            // Settle any in-flight sprint cleanly so pausing never leaves a half-finished jump
+            idleAngleDeg = (burstStartAngleDeg + TOTAL_BURST_DEGREES) % 360f
+            settledIdx = activeIdx
+            burstStartMs = -1L
+            nextBurstMs = 0L
         }
     }
 
+    private fun isReducedMotionEnabled(): Boolean =
+        try {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        } catch (_: Exception) {
+            false
+        }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        setAnimating(true)
+        attached = true
+        updateActiveState()
     }
 
     override fun onDetachedFromWindow() {
-        setAnimating(false)
+        attached = false
+        updateActiveState()
         super.onDetachedFromWindow()
     }
 
@@ -105,6 +139,20 @@ class FlywheelView(context: Context) : View(context) {
         cy = h * 0.46f
         baseRadius = min(w, h) * 0.375f
         glowRadius = baseRadius * 1.48f
+
+        // Start offscreen shockwave bounds at w*0.45f (everything to the left is 0% alpha anyway),
+        // cutting GPU saveLayer fill area roughly in half while protecting Hero typography.
+        val maskStartX = w * 0.45f
+        shockBounds.set(maskStartX, 0f, w.toFloat(), h.toFloat())
+        shockMaskPaint.shader = LinearGradient(
+            maskStartX,
+            0f,
+            w * 0.60f,
+            0f,
+            0x00000000,
+            0xFFFFFFFF.toInt(),
+            Shader.TileMode.CLAMP,
+        )
 
         val safeGlowR = glowRadius.coerceAtLeast(1f)
         for (i in palettes.indices) {
@@ -137,6 +185,11 @@ class FlywheelView(context: Context) : View(context) {
     private fun smooth(x: Float): Float {
         val c = x.coerceIn(0f, 1f)
         return c * c * (3f - 2f * c)
+    }
+
+    private fun easeOutCubic(x: Float): Float {
+        val inv = 1f - x.coerceIn(0f, 1f)
+        return 1f - inv * inv * inv
     }
 
     private fun mixColor(a: Int, b: Int, t: Float): Int {
@@ -175,6 +228,52 @@ class FlywheelView(context: Context) : View(context) {
         }
     }
 
+    private fun drawShockwaveRing(
+        canvas: Canvas,
+        u: Float,
+        leadRgb: Int,
+        trailRgb: Int,
+    ) {
+        val expand = easeOutCubic(u)
+        val waveR = baseRadius * (0.98f + 0.44f * expand)
+        val sigma = baseRadius * (0.028f + 0.068f * expand)
+        val attack = smooth(u / 0.07f)
+        val fade = 1f - u
+        val haloPeak = burstStrength * 0.22f * attack * fade * fade
+        val corePeak = burstStrength * 0.24f * attack * fade * fade * fade
+        if (haloPeak <= 0.004f && corePeak <= 0.004f) return
+
+        val haloRgb = mixColor(mixColor(leadRgb, trailRgb, u * 0.45f), WHITE_RGB, 0.35f)
+        val coreRgb = mixColor(leadRgb, WHITE_RGB, 0.68f)
+
+        val saveCount = canvas.saveLayer(shockBounds, null)
+        // Soft 5-band Gaussian radial profile (zero allocations)
+        val bandWidth = (sigma * 0.92f).coerceAtLeast(1.8f)
+        strokePaint.color = haloRgb
+        strokePaint.strokeWidth = bandWidth
+        for (i in SHOCK_OFFSETS.indices) {
+            val bandR = waveR + SHOCK_OFFSETS[i] * sigma
+            if (bandR <= 1f) continue
+            val a = (haloPeak * SHOCK_WEIGHTS[i] * 255f).roundToInt().coerceIn(0, 255)
+            if (a <= 0) continue
+            strokePaint.alpha = a
+            canvas.drawCircle(cx, cy, bandR, strokePaint)
+        }
+
+        // Crisp luminous leading wave core that dissolves quickly into the mist
+        val coreAlpha = (corePeak * 255f).roundToInt().coerceIn(0, 255)
+        if (coreAlpha > 0) {
+            strokePaint.color = coreRgb
+            strokePaint.alpha = coreAlpha
+            strokePaint.strokeWidth = (baseRadius * 0.013f).coerceAtLeast(2.0f)
+            canvas.drawCircle(cx, cy, waveR, strokePaint)
+        }
+
+        // Apply left-side horizontal fade mask so Hero typography stays untouched
+        canvas.drawRect(shockBounds, shockMaskPaint)
+        canvas.restoreToCount(saveCount)
+    }
+
     override fun onDraw(canvas: Canvas) {
         if (baseRadius <= 0f) return
 
@@ -189,7 +288,7 @@ class FlywheelView(context: Context) : View(context) {
         var paletteBlend = 0f
 
         if (active) {
-            if (burstStartMs < 0L && nextBurstMs > 0L && now >= nextBurstMs) {
+            if (!reducedMotion && burstStartMs < 0L && nextBurstMs > 0L && now >= nextBurstMs) {
                 burstStartMs = now
                 burstStartAngleDeg = idleAngleDeg
                 activeIdx = pickNextPalette(settledIdx)
@@ -242,28 +341,75 @@ class FlywheelView(context: Context) : View(context) {
         }
 
         val blur = smooth((speedDegPerSec - 180f) / 240f)
-        val kick = if (inBurst) smooth(tSec / 0.5f) * (1f - smooth((tSec - 0.5f) / 0.7f)) else 0f
-        val r = baseRadius * (1f + 0.05f * burstStrength * kick)
+
+        // Coiled 0.91x suck-in -> crisp 1.06x POP at peak RPM -> smooth settle back to 1.00x
+        val wheelScale = if (inBurst && !reducedMotion) {
+            when {
+                tSec < COIL_END_S -> {
+                    val u = tSec / COIL_END_S
+                    1f - COIL_DIP * burstStrength * smooth(u)
+                }
+                tSec < POP_END_S -> {
+                    val u = (tSec - COIL_END_S) / (POP_END_S - COIL_END_S)
+                    val dip = COIL_DIP * burstStrength
+                    (1f - dip) + (dip + POP_OVERSHOOT * burstStrength) * easeOutCubic(u)
+                }
+                tSec < SETTLE_END_S -> {
+                    val u = (tSec - POP_END_S) / (SETTLE_END_S - POP_END_S)
+                    1f + POP_OVERSHOOT * burstStrength * (1f - smooth(u))
+                }
+                else -> 1f
+            }
+        } else {
+            1f
+        }
+
+        val popFlash = if (inBurst && !reducedMotion && tSec >= RIM_FLASH_START_S && tSec < RIM_FLASH_END_S) {
+            val u = (tSec - RIM_FLASH_START_S) / (RIM_FLASH_END_S - RIM_FLASH_START_S)
+            smooth(u / 0.25f) * (1f - smooth((u - 0.25f) / 0.75f)) * burstStrength
+        } else {
+            0f
+        }
+
+        val r = baseRadius * wheelScale
         val spinRad = Math.toRadians(currentAngleDeg.toDouble()).toFloat()
 
-        // 1. Subtle studio radial glow behind wheel
-        val glowIdx = if (inBurst && paletteBlend > 0.5f) activeIdx else settledIdx
-        glowPaint.shader = ambientGlows[glowIdx]
-        glowPaint.alpha = (165 + (90 * blur)).roundToInt().coerceIn(0, 255)
-        canvas.drawCircle(cx, cy, glowRadius, glowPaint)
+        // 1. Subtle studio radial glow behind wheel (smoothly cross-faded across palette morphs + POP bloom)
+        val totalGlowAlpha = (165 + (90 * blur) + (42 * popFlash)).coerceIn(0f, 255f)
+        if (inBurst && paletteBlend > 0.01f && paletteBlend < 0.99f) {
+            glowPaint.shader = ambientGlows[settledIdx]
+            glowPaint.alpha = (totalGlowAlpha * (1f - paletteBlend)).roundToInt().coerceIn(0, 255)
+            canvas.drawCircle(cx, cy, glowRadius, glowPaint)
+            glowPaint.shader = ambientGlows[activeIdx]
+            glowPaint.alpha = (totalGlowAlpha * paletteBlend).roundToInt().coerceIn(0, 255)
+            canvas.drawCircle(cx, cy, glowRadius, glowPaint)
+        } else {
+            val glowIdx = if (inBurst && paletteBlend >= 0.99f) activeIdx else settledIdx
+            glowPaint.shader = ambientGlows[glowIdx]
+            glowPaint.alpha = totalGlowAlpha.roundToInt().coerceIn(0, 255)
+            canvas.drawCircle(cx, cy, glowRadius, glowPaint)
+        }
         glowPaint.shader = null
+
+        // 2. Single restrained 360-deg Gaussian shockwave ring (behind rim & spokes, left-masked)
+        if (inBurst && !reducedMotion) {
+            val shockU = (tSec - SHOCK_START_S) / SHOCK_DURATION_S
+            if (shockU > 0f && shockU < 1f) {
+                drawShockwaveRing(canvas, shockU, leadRgb, trailRgb)
+            }
+        }
 
         canvas.save()
         canvas.translate(cx, cy)
 
-        // 2. Eight crossed tangent filament pairs (fade out cleanly as high-speed blur takes over)
+        // 3. Eight crossed tangent filament pairs (fade out cleanly as high-speed blur takes over)
         if (blur < 0.995f) {
             val spokeWidth = (r * 0.0055f).coerceAtLeast(1.1f)
             strokePaint.strokeWidth = spokeWidth
             val innerR = r * 0.09f
             val outerR = r * 0.974f
-            for (side in -1..1 step 2) {
-                val sideF = side.toFloat()
+            for (sideIdx in 0..1) {
+                val sideF = if (sideIdx == 0) -1f else 1f
                 var k = 0
                 for (i in 0 until SPOKE_COUNT) {
                     val a = spinRad + i * TAU_F / SPOKE_COUNT
@@ -274,14 +420,14 @@ class FlywheelView(context: Context) : View(context) {
                     spokeLines[k++] = outerR * cos(b)
                     spokeLines[k++] = outerR * sin(b)
                 }
-                strokePaint.color = if (side > 0) leadRgb else trailRgb
-                val baseAlpha = if (side > 0) 0.42f else 0.22f
+                strokePaint.color = if (sideIdx == 1) leadRgb else trailRgb
+                val baseAlpha = if (sideIdx == 1) 0.42f else 0.22f
                 strokePaint.alpha = (baseAlpha * (1f - blur) * 255f).roundToInt().coerceIn(0, 255)
                 canvas.drawLines(spokeLines, strokePaint)
             }
         }
 
-        // 3. Gossamer high-speed motion-blur rings & unequal chase arcs (anti-strobe velocity cue)
+        // 4. Gossamer high-speed motion-blur rings & unequal chase arcs (anti-strobe velocity cue)
         if (blur > 0.005f) {
             drawScaledArc(canvas, r * 0.56f, 0f, 360f, (r * 0.005f).coerceAtLeast(1f), trailRgb, 0.11f * blur)
             drawScaledArc(canvas, r * 0.76f, 0f, 360f, (r * 0.006f).coerceAtLeast(1.1f), leadRgb, 0.14f * blur)
@@ -290,29 +436,21 @@ class FlywheelView(context: Context) : View(context) {
             drawScaledArc(canvas, r * 0.82f, currentAngleDeg + 132f, 19f, (r * 0.007f).coerceAtLeast(1.4f), trailRgb, 0.56f * blur)
         }
 
-        // 4. Sculptural dual-tone slim hoops + fixed crisp specular rim glint
+        // 5. Sculptural dual-tone slim hoops + rim emitter flash on POP + fixed specular glint
         drawScaledArc(canvas, r, 0f, 360f, (r * 0.012f).coerceAtLeast(2.0f), leadRgb, 0.86f)
         drawScaledArc(canvas, r * 0.974f, 0f, 360f, (r * 0.007f).coerceAtLeast(1.3f), trailRgb, 0.74f)
-        drawScaledArc(canvas, r, 211f, 39f, (r * 0.006f).coerceAtLeast(1.2f), WHITE_RGB, 0.44f)
-
-        // 5. Two staggered outer shockwave arcs launching at peak RPM (t = 0.50 s and 0.68 s)
-        if (inBurst) {
-            for (i in 0 until 2) {
-                val u = (tSec - 0.50f - i * 0.18f) / 0.55f
-                if (u <= 0f || u >= 1f) continue
-                val su = smooth(u)
-                val alpha = burstStrength * 0.50f * smooth(u / 0.12f) * (1f - su)
-                drawScaledArc(
-                    canvas,
-                    r * (1.015f + 0.070f * su),
-                    205f - 147f * i,
-                    62f - 20f * i,
-                    (r * 0.007f).coerceAtLeast(1.4f),
-                    if (i == 0) leadRgb else trailRgb,
-                    alpha,
-                )
-            }
+        if (popFlash > 0.01f) {
+            drawScaledArc(
+                canvas,
+                r,
+                0f,
+                360f,
+                (r * 0.022f).coerceAtLeast(3.0f),
+                mixColor(leadRgb, WHITE_RGB, 0.68f),
+                0.55f * popFlash,
+            )
         }
+        drawScaledArc(canvas, r, 211f, 39f, (r * 0.006f).coerceAtLeast(1.2f), WHITE_RGB, 0.44f)
 
         // 6. Jewel-like hub with spinning 62-degree white glint
         drawScaledArc(canvas, r * 0.095f, 0f, 360f, (r * 0.009f).coerceAtLeast(1.6f), leadRgb, 0.78f)
@@ -349,5 +487,20 @@ class FlywheelView(context: Context) : View(context) {
         private const val IDLE_FRAME_MS = 50L
         private const val GAP_MIN_MS = 14_000L
         private const val GAP_MAX_MS = 28_000L
+
+        // Coil -> POP -> Settle timing (anchored around 0.50 s peak RPM)
+        private const val COIL_END_S = 0.42f
+        private const val POP_END_S = 0.56f
+        private const val SETTLE_END_S = 1.16f
+        private const val COIL_DIP = 0.09f
+        private const val POP_OVERSHOOT = 0.06f
+
+        // Rim emitter flash & single Gaussian shockwave release
+        private const val RIM_FLASH_START_S = 0.46f
+        private const val RIM_FLASH_END_S = 0.60f
+        private const val SHOCK_START_S = 0.48f
+        private const val SHOCK_DURATION_S = 0.90f
+        private val SHOCK_OFFSETS = floatArrayOf(-1.55f, -0.78f, 0f, 0.78f, 1.55f)
+        private val SHOCK_WEIGHTS = floatArrayOf(0.24f, 0.68f, 1.0f, 0.68f, 0.24f)
     }
 }
