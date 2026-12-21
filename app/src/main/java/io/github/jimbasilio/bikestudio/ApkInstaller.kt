@@ -19,6 +19,7 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.UUID
 import java.util.concurrent.Executors
 
 sealed class InstallProgress {
@@ -75,10 +76,13 @@ class ApkInstaller(
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private val stateLock = Any()
+    private val installerId = UUID.randomUUID().toString()
     private val queue = ArrayDeque<AppUpdateStatus>()
     @Volatile
     private var activeItem: AppUpdateStatus? = null
     private var activeFile: File? = null
+    private var activeSessionId: Int = PackageInstaller.SessionInfo.INVALID_ID
+    private var confirmedSessionId: Int = PackageInstaller.SessionInfo.INVALID_ID
     private var queueTotal = 0
     private var queueIndex = 0
 
@@ -253,6 +257,27 @@ class ApkInstaller(
 
     fun handleInstallBroadcast(activity: Activity, intent: Intent) {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        val receivedInstallerId = intent.getStringExtra(EXTRA_INSTALLER_ID)
+        val receivedSessionId = intent.getIntExtra(
+            PackageInstaller.EXTRA_SESSION_ID,
+            PackageInstaller.SessionInfo.INVALID_ID,
+        )
+        val shouldHandle = synchronized(stateLock) {
+            val allowed = shouldHandleInstallBroadcast(
+                expectedInstallerId = installerId,
+                receivedInstallerId = receivedInstallerId,
+                activeSessionId = activeSessionId,
+                receivedSessionId = receivedSessionId,
+                confirmedSessionId = confirmedSessionId,
+                status = status,
+            )
+            if (allowed && status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                confirmedSessionId = activeSessionId
+            }
+            allowed
+        }
+        if (!shouldHandle) return
+
         val pkg = intent.getStringExtra(EXTRA_TARGET_PACKAGE) ?: activeItem?.app?.packageName ?: return
         val version = intent.getStringExtra(EXTRA_TARGET_VERSION) ?: ""
         val displayName = activeItem?.app?.displayName
@@ -276,6 +301,7 @@ class ApkInstaller(
             }
 
             PackageInstaller.STATUS_SUCCESS -> {
+                clearActiveSession()
                 activeFile?.delete()
                 activeFile = null
                 activeItem = null
@@ -295,6 +321,7 @@ class ApkInstaller(
             }
 
             PackageInstaller.STATUS_FAILURE_ABORTED -> {
+                clearActiveSession()
                 activeFile?.delete()
                 activeFile = null
                 activeItem = null
@@ -318,6 +345,7 @@ class ApkInstaller(
     }
 
     private fun finishWithFailure(pkg: String, displayName: String, message: String) {
+        clearActiveSession()
         activeFile?.delete()
         activeFile = null
         activeItem = null
@@ -330,6 +358,13 @@ class ApkInstaller(
                 packageSnapshot = readPackageSnapshot(pkg),
             ),
         )
+    }
+
+    private fun clearActiveSession() {
+        synchronized(stateLock) {
+            activeSessionId = PackageInstaller.SessionInfo.INVALID_ID
+            confirmedSessionId = PackageInstaller.SessionInfo.INVALID_ID
+        }
     }
 
     private fun downloadApk(
@@ -487,6 +522,10 @@ class ApkInstaller(
             setSize(apkFile.length())
         }
         val sessionId = installer.createSession(params)
+        synchronized(stateLock) {
+            activeSessionId = sessionId
+            confirmedSessionId = PackageInstaller.SessionInfo.INVALID_ID
+        }
         var session: PackageInstaller.Session? = null
         try {
             session = installer.openSession(sessionId)
@@ -503,6 +542,7 @@ class ApkInstaller(
             }
             val resultIntent = Intent(ACTION_INSTALL_RESULT).apply {
                 setPackage(context.packageName)
+                putExtra(EXTRA_INSTALLER_ID, installerId)
                 putExtra(EXTRA_TARGET_PACKAGE, expectedPackageName)
                 putExtra(EXTRA_TARGET_VERSION, versionLabel)
             }
@@ -514,6 +554,7 @@ class ApkInstaller(
             val pending = PendingIntent.getBroadcast(context, sessionId, resultIntent, flags)
             session.commit(pending.intentSender)
         } catch (ex: Exception) {
+            clearActiveSession()
             try {
                 session?.abandon()
             } catch (_: Exception) {
@@ -555,6 +596,7 @@ class ApkInstaller(
 
     companion object {
         const val ACTION_INSTALL_RESULT = "io.github.jimbasilio.bikestudio.ACTION_INSTALL_RESULT"
+        private const val EXTRA_INSTALLER_ID = "installer_id"
         private const val EXTRA_TARGET_PACKAGE = "target_package"
         private const val EXTRA_TARGET_VERSION = "target_version"
 
@@ -576,6 +618,29 @@ class ApkInstaller(
                 is InstallProgress.Failed -> state.packageSnapshot != currentSnapshot
                 else -> false
             }
+
+        /**
+         * Ensures only the [ApkInstaller] instance that committed [activeSessionId] handles its
+         * install broadcasts, and prevents duplicate confirmation prompts for the same session.
+         */
+        fun shouldHandleInstallBroadcast(
+            expectedInstallerId: String,
+            receivedInstallerId: String?,
+            activeSessionId: Int,
+            receivedSessionId: Int,
+            confirmedSessionId: Int,
+            status: Int,
+        ): Boolean {
+            if (receivedInstallerId != expectedInstallerId) return false
+            if (activeSessionId == PackageInstaller.SessionInfo.INVALID_ID) return false
+            if (receivedSessionId != PackageInstaller.SessionInfo.INVALID_ID && receivedSessionId != activeSessionId) {
+                return false
+            }
+            if (status == PackageInstaller.STATUS_PENDING_USER_ACTION && confirmedSessionId == activeSessionId) {
+                return false
+            }
+            return true
+        }
 
         fun explainInstallFailure(status: Int, rawMessage: String, displayName: String): String {
             val upper = rawMessage.uppercase()

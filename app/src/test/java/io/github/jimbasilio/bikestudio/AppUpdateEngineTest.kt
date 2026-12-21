@@ -319,4 +319,137 @@ class AppUpdateEngineTest {
             ),
         )
     }
+
+    @Test
+    fun shouldHandleInstallBroadcastFiltersOtherInstancesStaleAndDuplicatePrompts() {
+        val owner = "installer-A"
+        val other = "installer-B"
+        val invalid = PackageInstaller.SessionInfo.INVALID_ID
+
+        // Owning installer with matching active session handles initial confirmation
+        assertTrue(
+            ApkInstaller.shouldHandleInstallBroadcast(
+                expectedInstallerId = owner,
+                receivedInstallerId = owner,
+                activeSessionId = 42,
+                receivedSessionId = 42,
+                confirmedSessionId = invalid,
+                status = PackageInstaller.STATUS_PENDING_USER_ACTION,
+            ),
+        )
+
+        // Second StudioActivity instance in same process must ignore broadcast
+        assertFalse(
+            ApkInstaller.shouldHandleInstallBroadcast(
+                expectedInstallerId = other,
+                receivedInstallerId = owner,
+                activeSessionId = 42,
+                receivedSessionId = 42,
+                confirmedSessionId = invalid,
+                status = PackageInstaller.STATUS_PENDING_USER_ACTION,
+            ),
+        )
+
+        // Duplicate confirmation prompt for the same session is suppressed
+        assertFalse(
+            ApkInstaller.shouldHandleInstallBroadcast(
+                expectedInstallerId = owner,
+                receivedInstallerId = owner,
+                activeSessionId = 42,
+                receivedSessionId = 42,
+                confirmedSessionId = 42,
+                status = PackageInstaller.STATUS_PENDING_USER_ACTION,
+            ),
+        )
+
+        // Terminal result (success/failure/abort) for that confirmed session is still handled
+        assertTrue(
+            ApkInstaller.shouldHandleInstallBroadcast(
+                expectedInstallerId = owner,
+                receivedInstallerId = owner,
+                activeSessionId = 42,
+                receivedSessionId = 42,
+                confirmedSessionId = 42,
+                status = PackageInstaller.STATUS_SUCCESS,
+            ),
+        )
+
+        // Stale broadcast for a different session or when idle is ignored
+        assertFalse(
+            ApkInstaller.shouldHandleInstallBroadcast(
+                expectedInstallerId = owner,
+                receivedInstallerId = owner,
+                activeSessionId = 42,
+                receivedSessionId = 19,
+                confirmedSessionId = invalid,
+                status = PackageInstaller.STATUS_PENDING_USER_ACTION,
+            ),
+        )
+        assertFalse(
+            ApkInstaller.shouldHandleInstallBroadcast(
+                expectedInstallerId = owner,
+                receivedInstallerId = owner,
+                activeSessionId = invalid,
+                receivedSessionId = 42,
+                confirmedSessionId = invalid,
+                status = PackageInstaller.STATUS_SUCCESS,
+            ),
+        )
+        assertFalse(
+            ApkInstaller.shouldHandleInstallBroadcast(
+                expectedInstallerId = owner,
+                receivedInstallerId = owner,
+                activeSessionId = invalid,
+                receivedSessionId = 42,
+                confirmedSessionId = invalid,
+                status = PackageInstaller.STATUS_FAILURE,
+            ),
+        )
+
+        // Terminal abort/failure after confirmation is still handled
+        assertTrue(
+            ApkInstaller.shouldHandleInstallBroadcast(
+                expectedInstallerId = owner,
+                receivedInstallerId = owner,
+                activeSessionId = 42,
+                receivedSessionId = 42,
+                confirmedSessionId = 42,
+                status = PackageInstaller.STATUS_FAILURE_ABORTED,
+            ),
+        )
+        assertTrue(
+            ApkInstaller.shouldHandleInstallBroadcast(
+                expectedInstallerId = owner,
+                receivedInstallerId = owner,
+                activeSessionId = 42,
+                receivedSessionId = 42,
+                confirmedSessionId = 42,
+                status = PackageInstaller.STATUS_FAILURE_CONFLICT,
+            ),
+        )
+
+        // Missing session ID extra with matching owner & active session still passes
+        assertTrue(
+            ApkInstaller.shouldHandleInstallBroadcast(
+                expectedInstallerId = owner,
+                receivedInstallerId = owner,
+                activeSessionId = 42,
+                receivedSessionId = invalid,
+                confirmedSessionId = invalid,
+                status = PackageInstaller.STATUS_PENDING_USER_ACTION,
+            ),
+        )
+
+        // New session after a previously confirmed session is allowed to prompt
+        assertTrue(
+            ApkInstaller.shouldHandleInstallBroadcast(
+                expectedInstallerId = owner,
+                receivedInstallerId = owner,
+                activeSessionId = 43,
+                receivedSessionId = 43,
+                confirmedSessionId = 42,
+                status = PackageInstaller.STATUS_PENDING_USER_ACTION,
+            ),
+        )
+    }
 }
