@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageInstaller
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
@@ -103,6 +104,7 @@ class StudioActivity : Activity() {
         prefs = StudioPreferences(this)
         apkInstaller = ApkInstaller(
             context = this,
+            prefs = prefs,
             onStateChanged = { progress ->
                 if (progress is InstallProgress.Succeeded) {
                     refreshState()
@@ -131,9 +133,62 @@ class StudioActivity : Activity() {
             refreshState()
             refreshCachedUpdates()
             prefs.markLaunchHealthy()
+            handleSelfInstallIntent(intent, fromColdStart = true)
         } catch (ex: Exception) {
             renderSafeMode(ex.message)
         }
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleSelfInstallIntent(intent, fromColdStart = false)
+    }
+
+    private fun handleSelfInstallIntent(intent: Intent?, fromColdStart: Boolean) {
+        if (intent == null || !ApkInstaller.isSelfInstallResultIntent(intent)) return
+        val copy = Intent(intent)
+        ApkInstaller.clearSelfInstallResultExtras(intent)
+        if (fromColdStart) {
+            val receivedNonce = copy.getStringExtra(ApkInstaller.EXTRA_SELF_UPDATE_NONCE)
+            val receivedSessionId = copy.getIntExtra(
+                PackageInstaller.EXTRA_SESSION_ID,
+                PackageInstaller.SessionInfo.INVALID_ID,
+            )
+            if (!ApkInstaller.isValidSelfUpdateColdStart(
+                    expectedNonce = prefs.pendingSelfUpdateNonce,
+                    receivedNonce = receivedNonce,
+                    expectedSessionId = prefs.pendingSelfUpdateSessionId,
+                    receivedSessionId = receivedSessionId,
+                )
+            ) {
+                return
+            }
+            val status = copy.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+            if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                @Suppress("DEPRECATION")
+                val confirmIntent = copy.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+                if (confirmIntent != null) {
+                    ApkInstaller.stripGrantUriFlags(confirmIntent)
+                    try {
+                        startActivity(confirmIntent)
+                    } catch (_: Exception) {
+                        prefs.clearPendingSelfUpdate()
+                    }
+                } else {
+                    prefs.clearPendingSelfUpdate()
+                }
+                return
+            }
+            prefs.clearPendingSelfUpdate()
+            val targetPkg = copy.getStringExtra(ApkInstaller.EXTRA_TARGET_PACKAGE)
+            val version = copy.getStringExtra(ApkInstaller.EXTRA_TARGET_VERSION)
+            ApkInstaller.formatSelfUpdateToast(status, targetPkg, packageName, version)?.let { msg ->
+                Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+            }
+            return
+        }
+        apkInstaller.handleInstallBroadcast(this, copy)
     }
 
     override fun onResume() {
