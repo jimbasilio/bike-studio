@@ -71,4 +71,11 @@ sleep 0.8
 grab "customize"
 adb_cmd shell input keyevent KEYCODE_BACK
 sleep 0.5
+
+# All Apps 6-column grid overlay
+adb_cmd shell input tap 1660 540
+sleep 1.0
+grab "all-apps"
+adb_cmd shell input keyevent KEYCODE_BACK
+sleep 0.5
 echo "Done."

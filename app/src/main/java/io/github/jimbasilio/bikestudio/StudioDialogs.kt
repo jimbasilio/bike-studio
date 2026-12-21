@@ -1,20 +1,50 @@
 package io.github.jimbasilio.bikestudio
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.Dialog
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
+import android.view.ViewTreeObserver
 import android.view.Window
 import android.view.WindowManager
+import android.view.animation.LinearInterpolator
+import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 object StudioDialogs {
+
+    private data class TileSpring(
+        val view: View,
+        val dx: Float,
+        val dy: Float,
+        val shrink: Float,
+        val a: Double,
+        val b: Double,
+        val c: Double,
+    )
+
+    private fun areAnimationsEnabled(activity: Activity): Boolean =
+        try {
+            Settings.Global.getFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
+        } catch (_: Exception) {
+            true
+        }
 
     private fun createModal(
         activity: Activity,
@@ -92,75 +122,358 @@ object StudioDialogs {
         return dialog
     }
 
+    class AllAppsHandle(
+        private val openCheck: () -> Boolean,
+        private val dismissFn: (animated: Boolean) -> Unit,
+    ) {
+        fun isOpen(): Boolean = openCheck()
+        fun dismiss(animated: Boolean) = dismissFn(animated)
+    }
+
     fun showAllApps(
         activity: Activity,
         apps: List<InstalledApp>,
         onLaunch: (InstalledApp) -> Unit,
         onAppInfo: (InstalledApp) -> Unit = {},
-    ) {
-        createModal(activity, "All Apps", "Tap to open  ·  Long-press for App info", 0.82f) { dialog, body ->
-            val grouped = apps.groupBy { it.category }
-            for (category in AppCategory.values()) {
-                val list = grouped[category].orEmpty()
-                if (list.isEmpty()) continue
+    ): AllAppsHandle {
+        val ordered = AppCatalog.allAppsOrdered(apps)
+        val animate = areAnimationsEnabled(activity)
+        val density = activity.resources.displayMetrics.density
+        val host = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
 
-                body.addView(
-                    StudioTheme.label(activity, category.title.uppercase(), 14f, StudioTheme.LAVENDER, bold = true).apply {
-                        letterSpacing = 0.14f
-                        setPadding(0, StudioTheme.dp(activity, 14), 0, StudioTheme.dp(activity, 10))
-                    },
-                )
+        // Remove any lingering instance if All Apps was tapped rapidly
+        host.findViewWithTag<View>("all_apps_overlay")?.let { existing ->
+            host.removeView(existing)
+        }
 
-                val cols = 3
-                list.chunked(cols).forEach { chunk ->
-                    val row = StudioTheme.row(activity)
-                    for (i in 0 until cols) {
-                        val lp = LinearLayout.LayoutParams(0, StudioTheme.dp(activity, 86), 1f).apply {
-                            if (i > 0) leftMargin = StudioTheme.dp(activity, 14)
-                            bottomMargin = StudioTheme.dp(activity, 12)
-                        }
-                        if (i < chunk.size) {
-                            val app = chunk[i]
-                            val tile = StudioTheme.row(activity).apply {
-                                background = StudioTheme.surface(
-                                    activity,
-                                    StudioTheme.CARD_TOP,
-                                    StudioTheme.CARD_BOT,
-                                    StudioTheme.CARD_STROKE,
-                                    20,
-                                )
-                                setPadding(StudioTheme.dp(activity, 20), 0, StudioTheme.dp(activity, 18), 0)
-                            }
-                            if (app.icon != null) {
-                                val iv = ImageView(activity).apply { setImageDrawable(app.icon) }
-                                tile.addView(
-                                    iv,
-                                    LinearLayout.LayoutParams(StudioTheme.dp(activity, 40), StudioTheme.dp(activity, 40)).apply {
-                                        rightMargin = StudioTheme.dp(activity, 14)
-                                    },
-                                )
-                            }
-                            tile.addView(
-                                StudioTheme.label(activity, app.label, 21f, app.accentColor, bold = true, singleLine = true),
-                                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
-                            )
-                            StudioTheme.bindTouch(activity, tile, 20) {
-                                dialog.dismiss()
-                                onLaunch(app)
-                            }
-                            StudioTheme.bindLongPress(tile) {
-                                dialog.dismiss()
-                                onAppInfo(app)
-                            }
-                            row.addView(tile, lp)
-                        } else {
-                            row.addView(View(activity), lp)
-                        }
-                    }
-                    body.addView(row)
+        var open = true
+        var dismissing = false
+        var tileHandled = false
+        var springAnimator: ValueAnimator? = null
+
+        // Mount directly in the live Activity window (no separate Dialog window allocation),
+        // eliminating SurfaceFlinger startup frame loss so frame 0 of the float-in renders immediately.
+        val overlay = FrameLayout(activity).apply {
+            tag = "all_apps_overlay"
+            isClickable = true
+            isFocusable = true
+        }
+        val scrim = View(activity).apply {
+            setBackgroundColor(Color.BLACK)
+            alpha = if (animate) 0f else 0.70f
+        }
+        overlay.addView(scrim, FrameLayout.LayoutParams(-1, -1))
+
+        val modal = StudioTheme.column(activity).apply {
+            background = StudioTheme.surface(
+                activity,
+                StudioTheme.MODAL_BG,
+                StudioTheme.BG_BOT,
+                StudioTheme.MODAL_STROKE,
+                26,
+                strokeDp = 2,
+            )
+            setPadding(
+                StudioTheme.dp(activity, 34),
+                StudioTheme.dp(activity, 28),
+                StudioTheme.dp(activity, 34),
+                StudioTheme.dp(activity, 28),
+            )
+            isClickable = true
+            if (animate) {
+                alpha = 0f
+                scaleX = 0.97f
+                scaleY = 0.97f
+            }
+        }
+
+        val removeNow: () -> Unit = {
+            springAnimator?.cancel()
+            springAnimator = null
+            open = false
+            (overlay.parent as? android.view.ViewGroup)?.removeView(overlay)
+        }
+
+        val dismissOverlay: (Boolean) -> Unit = { animated ->
+            if (!dismissing && open) {
+                dismissing = true
+                springAnimator?.cancel()
+                springAnimator = null
+                if (animated && animate) {
+                    scrim.animate().cancel()
+                    modal.animate().cancel()
+                    val exitCurve = PathInterpolator(0.4f, 0f, 1f, 1f)
+                    scrim.animate()
+                        .alpha(0f)
+                        .setDuration(140L)
+                        .setInterpolator(exitCurve)
+                        .start()
+                    modal.animate()
+                        .alpha(0f)
+                        .scaleX(0.96f)
+                        .scaleY(0.96f)
+                        .setDuration(140L)
+                        .setInterpolator(exitCurve)
+                        .withEndAction { removeNow() }
+                        .start()
+                } else {
+                    removeNow()
                 }
             }
         }
+
+        scrim.setOnClickListener { dismissOverlay(true) }
+
+        val header = StudioTheme.row(activity)
+        val titleCol = StudioTheme.column(activity)
+        titleCol.addView(StudioTheme.label(activity, "All Apps", 30f, StudioTheme.WHITE, bold = true))
+        titleCol.addView(
+            StudioTheme.label(activity, "Tap to open  ·  Long-press for App info", 17f, StudioTheme.MUTED).apply {
+                setPadding(0, StudioTheme.dp(activity, 4), 0, 0)
+            },
+        )
+        header.addView(titleCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+        val closeBtn = StudioTheme.label(activity, "Done", 18f, StudioTheme.INK, bold = true).apply {
+            gravity = Gravity.CENTER
+            background = StudioTheme.surface(activity, StudioTheme.YELLOW, StudioTheme.YELLOW, StudioTheme.YELLOW, 16)
+            setPadding(StudioTheme.dp(activity, 24), 0, StudioTheme.dp(activity, 24), 0)
+        }
+        StudioTheme.bindTouch(activity, closeBtn, 16) { dismissOverlay(true) }
+        header.addView(closeBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(activity, 52)))
+        modal.addView(header)
+
+        // Keep ScrollView clipping enabled so scrolled rows (19+ apps) never overlap the header;
+        // body and individual rows disable clipping so tiles float smoothly across row gutters.
+        val scroll = ScrollView(activity).apply {
+            isVerticalScrollBarEnabled = true
+        }
+        val body = StudioTheme.column(activity).apply {
+            setPadding(0, StudioTheme.dp(activity, 20), 0, StudioTheme.dp(activity, 8))
+            clipChildren = false
+            clipToPadding = false
+        }
+
+        val cols = 6
+        val tileHeightPx = StudioTheme.dp(activity, 116)
+        val gapXPx = StudioTheme.dp(activity, 12)
+        val gapYPx = StudioTheme.dp(activity, 12)
+        val iconSizePx = StudioTheme.dp(activity, 52)
+        val rows = ordered.chunked(cols)
+        val visibleRows = rows.size.coerceIn(1, 3)
+        val centerY = (visibleRows - 1) / 2.0
+        val maxDist = hypot(2.5, max(1.0, centerY))
+        val springs = mutableListOf<TileSpring>()
+
+        rows.forEachIndexed { rowIdx, chunk ->
+            val row = StudioTheme.row(activity).apply {
+                clipChildren = false
+                clipToPadding = false
+            }
+            for (colIdx in 0 until cols) {
+                val lp = LinearLayout.LayoutParams(0, tileHeightPx, 1f).apply {
+                    if (colIdx > 0) leftMargin = gapXPx
+                    bottomMargin = gapYPx
+                }
+                if (colIdx < chunk.size) {
+                    val app = chunk[colIdx]
+                    val tile = StudioTheme.column(activity).apply {
+                        gravity = Gravity.CENTER
+                        background = StudioTheme.surface(
+                            activity,
+                            StudioTheme.CARD_TOP,
+                            StudioTheme.CARD_BOT,
+                            StudioTheme.CARD_STROKE_SOFT,
+                            18,
+                        )
+                        setPadding(
+                            StudioTheme.dp(activity, 8),
+                            StudioTheme.dp(activity, 12),
+                            StudioTheme.dp(activity, 8),
+                            StudioTheme.dp(activity, 10),
+                        )
+                    }
+
+                    val iconView: View = if (app.icon != null) {
+                        ImageView(activity).apply {
+                            setImageDrawable(app.icon)
+                            scaleType = ImageView.ScaleType.FIT_CENTER
+                        }
+                    } else {
+                        val initials = app.label.trim().take(2).uppercase().ifEmpty { "?" }
+                        StudioTheme.label(activity, initials, 18f, StudioTheme.WHITE, bold = true).apply {
+                            gravity = Gravity.CENTER
+                            background = StudioTheme.surface(
+                                activity,
+                                StudioTheme.HERO_TOP,
+                                StudioTheme.HERO_BOT,
+                                app.accentColor,
+                                14,
+                            )
+                        }
+                    }
+                    tile.addView(
+                        iconView,
+                        LinearLayout.LayoutParams(iconSizePx, iconSizePx).apply {
+                            bottomMargin = StudioTheme.dp(activity, 10)
+                        },
+                    )
+
+                    tile.addView(
+                        StudioTheme.label(
+                            activity,
+                            app.label,
+                            15.5f,
+                            StudioTheme.WHITE,
+                            bold = true,
+                            singleLine = true,
+                        ).apply {
+                            gravity = Gravity.CENTER_HORIZONTAL
+                        },
+                        LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT,
+                        ),
+                    )
+
+                    StudioTheme.bindTouch(activity, tile, 18) {
+                        if (tileHandled) return@bindTouch
+                        tileHandled = true
+                        dismissOverlay(false)
+                        onLaunch(app)
+                    }
+                    StudioTheme.bindLongPress(tile) {
+                        if (tileHandled) return@bindLongPress
+                        tileHandled = true
+                        dismissOverlay(false)
+                        onAppInfo(app)
+                    }
+
+                    // Simultaneous radial float-in with a diagonal top-left -> bottom-right landing wave:
+                    // All 18 visible tiles launch together on frame 0 (0 ms stagger) from V3's 24"-scaled
+                    // inward/lower offsets, while each tile's natural spring frequency is solved analytically
+                    // so Grupetto/OpenRide (top-left) land first (~290 ms) and bottom-right lands last (~578 ms).
+                    if (animate && rowIdx < 3) {
+                        val x = colIdx - 2.5
+                        val y = rowIdx - centerY
+                        val r = ((hypot(x, y) - 0.5) / (maxDist - 0.5)).coerceIn(0.0, 1.0)
+
+                        val dx = (-32.0 * x * density).toFloat()
+                        val dy = ((42.0 + 68.0 * r - 18.0 * y) * density).toFloat()
+                        val shrink = (0.14 + 0.16 * r).toFloat()
+
+                        val landingMs = 290.0 + 36.0 * colIdx + 54.0 * rowIdx
+                        val omega = 5228.440188 / landingMs
+                        val zeta = 0.87
+                        val velocity = 0.09 * omega
+                        val a = zeta * omega
+                        val b = omega * sqrt(1.0 - zeta * zeta)
+                        val c = (a - velocity) / b
+
+                        tile.translationX = dx
+                        tile.translationY = dy
+                        tile.scaleX = 1f - shrink
+                        tile.scaleY = 1f - shrink
+                        tile.alpha = 0f
+                        tile.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                        springs.add(TileSpring(tile, dx, dy, shrink, a, b, c))
+                    }
+                    row.addView(tile, lp)
+                } else {
+                    row.addView(View(activity), lp)
+                }
+            }
+            body.addView(row)
+        }
+
+        scroll.addView(body)
+        modal.addView(
+            scroll,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f),
+        )
+
+        val dm = activity.resources.displayMetrics
+        overlay.addView(
+            modal,
+            FrameLayout.LayoutParams(
+                (dm.widthPixels * 0.84f).toInt(),
+                (dm.heightPixels * 0.80f).toInt(),
+                Gravity.CENTER,
+            ),
+        )
+        host.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+
+        if (animate && springs.isNotEmpty()) {
+            val totalMs = 680f
+            val startListener = object : ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    modal.viewTreeObserver.removeOnPreDrawListener(this)
+                    if (dismissing || !open) return true
+
+                    springAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+                        duration = totalMs.toLong()
+                        interpolator = LinearInterpolator()
+                        addUpdateListener { anim ->
+                            val fraction = anim.animatedFraction
+                            val ms = fraction * totalMs
+                            val t = ms / 1000.0
+
+                            // Fast modal shell & scrim reveal so tiles are clearly visible throughout their glide
+                            val mu = (ms / 110f).coerceIn(0f, 1f)
+                            val modalEase = 1f - (1f - mu) * (1f - mu)
+                            modal.alpha = modalEase
+                            val msU = (ms / 160f).coerceIn(0f, 1f)
+                            val modalScale = 0.97f + 0.03f * (1f - (1f - msU) * (1f - msU) * (1f - msU))
+                            modal.scaleX = modalScale
+                            modal.scaleY = modalScale
+
+                            val su = (ms / 150f).coerceIn(0f, 1f)
+                            scrim.alpha = 0.70f * (1f - (1f - su) * (1f - su))
+
+                            val tu = (ms / 110f).coerceIn(0f, 1f)
+                            val tileAlpha = 1f - (1f - tu) * (1f - tu)
+
+                            // Smooth final 100 ms taper so every tile finishes with zero end-frame snap
+                            val tailU = ((totalMs - ms) / 100f).coerceIn(0f, 1f)
+                            val tail = tailU * tailU * (3f - 2f * tailU)
+
+                            for (i in springs.indices) {
+                                val m = springs[i]
+                                val q = if (fraction >= 1f) {
+                                    0f
+                                } else {
+                                    tail * (exp(-m.a * t) * (cos(m.b * t) + m.c * sin(m.b * t))).toFloat()
+                                }
+                                val scale = 1f - m.shrink * q
+                                m.view.translationX = m.dx * q
+                                m.view.translationY = m.dy * q
+                                m.view.scaleX = scale
+                                m.view.scaleY = scale
+                                m.view.alpha = tileAlpha
+                            }
+                        }
+                        addListener(object : AnimatorListenerAdapter() {
+                            private fun releaseLayers() {
+                                for (i in springs.indices) {
+                                    springs[i].view.setLayerType(View.LAYER_TYPE_NONE, null)
+                                }
+                            }
+
+                            override fun onAnimationEnd(animation: Animator) = releaseLayers()
+                            override fun onAnimationCancel(animation: Animator) = releaseLayers()
+                        })
+                        start()
+                    }
+                    return true
+                }
+            }
+            modal.viewTreeObserver.addOnPreDrawListener(startListener)
+        }
+
+        return AllAppsHandle(
+            openCheck = { open },
+            dismissFn = dismissOverlay,
+        )
     }
 
     fun showBikeHealth(
