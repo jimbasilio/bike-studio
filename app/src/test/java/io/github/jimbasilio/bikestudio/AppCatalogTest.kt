@@ -222,4 +222,36 @@ class AppCatalogTest {
             ordered,
         )
     }
+
+    @Test
+    fun `metrolist and app stores are classified cleanly and stores sort deterministically`() {
+        val (metroName, metroCat, _) = AppCatalog.classify("com.metrolist.music", "Metrolist", null)
+        assertEquals("Metrolist", metroName)
+        assertEquals(AppCategory.LISTEN, metroCat)
+
+        val (obtName, obtCat, _) = AppCatalog.classify("dev.imranr.obtainium", "Obtainium", null)
+        assertEquals("Obtainium", obtName)
+        assertEquals(AppCategory.TOOLS, obtCat)
+
+        val installed = listOf(
+            InstalledApp("org.fdroid.fdroid", null, "F-Droid", AppCategory.TOOLS, 0),
+            InstalledApp("com.netflix.mediaclient", null, "Netflix", AppCategory.WATCH, 0),
+            InstalledApp("dev.imranr.obtainium.fdroid", null, "Obtainium", AppCategory.TOOLS, 0),
+            InstalledApp("com.aurora.store", null, "Aurora Store", AppCategory.TOOLS, 0),
+            InstalledApp("dev.imranr.obtainium", null, "Obtainium", AppCategory.TOOLS, 0),
+            InstalledApp("com.metrolist.music", null, "Metrolist", AppCategory.LISTEN, 0),
+        )
+        val stores = AppCatalog.installedAppStores(installed).map { it.packageName }
+        assertEquals(
+            listOf("com.aurora.store", "dev.imranr.obtainium", "org.fdroid.fdroid"),
+            stores,
+        )
+
+        // Metrolist auto-pins cleanly into the default shelf when Spotify isn't installed
+        val pins = AppCatalog.defaultPinned(installed, heroPackage = AppCatalog.PKG_OPENRIDE)
+        assertEquals(listOf("com.netflix.mediaclient", "com.metrolist.music"), pins)
+
+        assertTrue(AppCatalog.appStoreDescription("com.aurora.store").contains("Netflix"))
+        assertTrue(AppCatalog.appStoreDescription("dev.imranr.obtainium").contains("Metrolist"))
+    }
 }

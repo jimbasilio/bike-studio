@@ -1,0 +1,204 @@
+# Everyday Rider User Testing & Release Readiness Checklist
+
+A consumer-appliance usability and QA playbook for **Bike Studio** on Peloton Bike and Bike+ tablets.
+
+**North-star acceptance test:**
+> Hand the bike to someone who did *not* install Bike Studio. Ask them to start a workout, connect their own headphones, watch or listen to something with live metrics, recover from an interruption, and leave the bike ready for the next person — with **zero verbal instructions**. If they can do that comfortably, independently, and again the next morning, Bike Studio is working like a consumer appliance.
+
+---
+
+## 1. Evidence Tiers (Never Conflate Code Review with Rider Testing)
+
+| Evidence Tier | What It Can Prove | What It Cannot Prove |
+|---|---|---|
+| **Static / AI Review** | Copy clarity, missing UI states, screenshot drift, developer-jargon leaks, logic regressions. | Whether a real rider discovers, understands, or can comfortably tap a control while pedaling. |
+| **Live Device QA** | Navigation, permissions, installs, audio/metrics, persistence across sleep/reboot, recovery. | First-time comprehension or unprompted discoverability by someone unfamiliar with the app. |
+| **Observed Beginning Rider** | Discoverability, mental model, hesitation, first wrong tap, seated reach, confidence. | Full hardware matrix coverage across Android versions. |
+
+### Result Codes
+- **PASS:** Completes independently within the stated criteria.
+- **FRICTION:** Completes independently, but with hesitation, wrong turns, repeated taps, or avoidable confusion.
+- **FAIL:** Needs help, abandons the task, hits a dead end, or lands in an incorrect/unsafe state.
+- **BLOCKED:** Prerequisite or external service unavailable.
+- **NOT TESTED:** No valid evidence collected *(never infer a pass for untested hardware)*.
+- **N/A:** Explicitly inapplicable to this tablet/Android version (record reason).
+
+> **Moderator rule:** Never tell a test participant where to tap (e.g., don't say *"Open All Apps and tap + Get Apps"*). Give only the **Rider Task**, and record their **first wrong tap** and **exact words** — those are more diagnostic than any proposed fix.
+
+---
+
+## 2. Lightweight Rider Personas
+
+Test across these three mindsets whenever running observed sessions (include varied seated reach and corrective glasses when possible):
+
+| Persona | Primary Goal |
+|---|---|
+| **First-time rider** | *"I have 20 minutes before work — tell me what to tap to start a guided workout."* |
+| **Entertainment rider** | *"I want Netflix or music, my headphones, and my live cycling numbers."* |
+| **Second household rider** | *"My partner set this up — I don't know what any of these apps are called."* |
+
+---
+
+## 3. Mandatory On-Bike Physical Usability Check
+
+**A screenshot cannot pass this section.** Run core daily tasks physically on the bike:
+- Seated normally at riding distance, pedaling at an easy cadence, **one hand on the handlebars**.
+- Slightly damp fingertip (post-warmup), realistic room lighting/glare, normal glasses if worn.
+
+| Check | Target |
+|---|---|
+| **Reach** | Frequent controls reachable without standing, leaning dangerously, or letting go with both hands. |
+| **Touch accuracy** | ≥9 of 10 intended taps succeed on the first try for Home, top bar, and modal controls. |
+| **Legibility** | Critical labels, numbers, and warnings are readable from seated riding distance. |
+| **Glanceability** | Rider identifies the primary ride action within 5 seconds. |
+| **Accidental input** | Double taps, slight finger drift, and unintended long presses cause zero destructive changes. |
+| **Status recognition** | Ready / warning / action-needed states are distinguishable by text + icon, not color alone. |
+| **Overlay clearance** | Video controls, navigation, and floating metrics remain reachable when shown together. |
+
+---
+
+## 4. P0 Flows — Daily Riding & Appliance Reliability (Release-Blocking)
+
+*(Note: Bike Studio cannot control every third-party app's internal behavior. Log third-party bugs against the responsible app while still verifying whether the rider can recover cleanly to Home.)*
+
+### F1 — First Launch & Ambiguous Starting States
+- **Requires:** Live device (test 3 starting states: Bike Studio alone; Grupetto only; OpenRide + Grupetto).
+- **Rider task:** *"You have 20 minutes before work. Start a guided workout."*
+- **Pass criteria:**
+  - Home immediately looks ready with no blocking multi-step onboarding wizard.
+  - Rider identifies the right action — or understands plainly what riding app is missing — without being taught app names like "OpenRide" or "Grupetto".
+  - Top `Bike Status` pill surfaces the most urgent missing prerequisite (Home setup, critical storage, or missing ride app).
+
+### F2 — Complete Daily Ride (Start, Audio, Metrics, and Finish)
+- **Requires:** Physical bike, Bluetooth headphones, active workout.
+- **Rider task:** *"Pair your headphones, start a ride with your numbers visible, then end the workout and leave the bike ready for the next rider."*
+- **Pass criteria:**
+  - Launch preferred ride app from Home in **1 tap**; find an installed streaming app in **≤2 taps**; locate headphone pairing within **10 seconds**.
+  - Headphone pill truthfully reflects connected device name in green.
+  - Rider can cleanly stop playback, finish the workout, and return to Bike Studio in **1 Home tap**.
+
+### F3 — The Next Morning (Sleep, Overnight Idle, Reboot & Power Cycle)
+- **Requires:** Physical bike.
+- **Test:** Let bike sleep 35–60 min, then overnight; wake it. Reboot the tablet. Unplug and replug power while idle.
+- **Pass criteria:** Bike Studio remains default Home; no unexpected Peloton activation screen, Android launcher chooser, lost favorites, or repeated setup prompts.
+
+### F4 — Accidental Home / Back Mid-Ride
+- **Requires:** Physical bike, active workout (class or Netflix + live metrics).
+- **Moderator action:** Two minutes into a ride, press **Home**, **Back**, then **Home** twice.
+- **Rider task:** *"You accidentally left your workout. Get back to it."*
+- **Pass criteria:** Rider returns independently within 15 seconds; no duplicate workout, trapped overlay, inaccessible audio, or unintended loss of progress.
+
+### F5 — Headphones Fail or Audio Conflicts Mid-Ride
+- **Requires:** Physical bike, 2 pairs of Bluetooth headphones (or disconnect/reconnect), music + class app.
+- **Test:** Pair earbuds → start playback → disconnect & reconnect → swap headset → start with volume muted → switch between music (e.g., Metrolist/Spotify) and a coached class.
+- **Pass criteria:** Rider can tell where audio is going, adjust volume, silence competing audio, and recover without rebooting; top-bar headphone status stays truthful.
+
+### F6 — Wi-Fi Disappears (Offline & Mid-Action Drop)
+- **Requires:** Live device.
+- **Test:** Boot/wake with Wi-Fi off; test Wi-Fi connected with no internet; drop Wi-Fi during a class/stream and during an app update download; restore Wi-Fi.
+- **Pass criteria:** Home remains responsive; **Updates** never falsely claims *"up to date"* when checks fail and shows a plain-English Wi-Fi retry message; offline recovery works without rebooting.
+
+### F7 — First-Time Permissions & Denial Recovery
+- **Requires:** Fresh install or reset app permissions.
+- **Test:** Encounter install-unknown-apps, Bluetooth, overlay, and USB sensor prompts. Deny each once, back out of Android Settings early, then retry.
+- **Pass criteria:** Rider understands why permission is needed and how to retry; zero permanent dead ends, prompt loops, or false-success states.
+
+### F8 — "My Bike Isn't Showing My Numbers"
+- **Requires:** Physical bike + OpenRide / Grupetto.
+- **Test:** Pedal with metrics enabled; test denied USB/sensor permission, missing sensor driver, and both OpenRide + Grupetto overlays enabled simultaneously.
+- **Pass criteria:** Working metrics respond live to cadence/resistance changes; rider can tell missing data from a genuine zero, spot duplicate overlays, and reach a working fix via **Bike Status**.
+
+### F9 — Updating Ride Apps & Handling Failed Updates
+- **Requires:** Live device.
+- **Test:** Run online update check, partial failure (1 app fails, others succeed), mid-download interruption, low-storage failure, cancelling Android's installer, self-updating Bike Studio, and switching OpenRide Standard/Beta.
+- **Pass criteria:** Failed or cancelled updates **never** break an already-working app or Home screen; rider clearly sees what succeeded, what failed, and how to update everyday streaming/music apps (`More Apps ↗`).
+
+### F10 — Surviving a Peloton System Update (OTA Recovery + Combined Warnings)
+- **Requires:** Live device (simulate Peloton launcher reset, re-enabled Peloton sign-in, and simultaneous `<450 MB` storage warning).
+- **Starting state:** Start on the unexpected Peloton login/home screen — not already inside Bike Studio.
+- **Pass criteria:**
+  - Rider can get back to Bike Studio and restore default Home where possible.
+  - Combined warnings surface the most severe issue (critical storage / Home reset) on the top pill.
+  - On-bike fixes have direct buttons; computer-only steps explain plainly *"your rides still work — needs a quick one-time step from a computer"* with terminal commands tucked behind **Show computer instructions**.
+
+---
+
+## 5. P1 Flows — Household, Discovery, Customization & Exit Ramp
+
+### F11 — Unprompted App Discovery (Getting Netflix, Spotify, or YouTube Music)
+- **Rider task:** *"You'd like to listen to Spotify (or YouTube Music) on this bike. Show me how you'd get it."* (Do not hint at All Apps or Updates.)
+- **Also verify functional states:**
+  - Rider checks **Updates** first (`More Apps ↗`) or **All Apps** (`+ Get Apps`).
+  - **1 store installed:** launches directly with calm return toast.
+  - **2+ stores installed:** plain-English chooser describing apps by name (*Netflix/Spotify* vs. *SmartTube/Metrolist*).
+  - **0 stores installed:** calm plain-English guidance sheet, zero dead ends.
+  - Newly installed music/streaming apps (e.g., Metrolist) auto-sort under Watch/Listen in **All Apps**.
+
+### F12 — "My Spouse Used the Bike" (Shared Household Handoff)
+- **Test:** Rider A edits favorites, connects their earbuds, starts Netflix, and walks away. Rider B wakes the bike with different headphones and wants a coached class.
+- **Pass criteria:** Rider B starts independently, sees whose headphones are connected, understands shared layout changes, and doesn't accidentally wipe Rider A's setup.
+
+### F13 — "I'm Lost — Get Me Out of Here" (Universal Escape)
+- **Test:** Drop the rider into Android Settings, Aurora Store, an installer prompt, an unfamiliar dialog, a frozen third-party app, and the Restore Peloton dialog.
+- **Rider task:** *"Get back to your bike home screen without changing anything."*
+- **Pass criteria:** Rider reliably escapes back to recognizable Bike Studio Home without accidentally completing a restore or altering system settings.
+
+### F14 — Customizing the Home Screen (Invariants & Recovery)
+- **Rider task:** *"Someone rearranged your Home screen. Put Netflix back where you can easily reach it."*
+- **Invariants:**
+  - Cancel restores the exact prior layout; Home/Back during editing behaves predictably.
+  - Switching between 3 and 5 favorites preserves selections; saved layout survives sleep & reboot.
+  - Uninstalling a pinned app (or primary Hero app) falls back cleanly with zero broken tiles.
+  - Accidental long-press is easy to dismiss; **All Apps** always remains reachable.
+
+### F15 — Low Storage Resolution (End-to-End)
+- **Rider task:** *"The bike says it is running low on space. Free up enough room to update your riding app without losing anything important."*
+- **Pass criteria:** Rider reaches Storage Settings from Bike Status, identifies replaceable downloads/cache, returns to Bike Studio, sees the warning clear once headroom recovers, and completes the update.
+
+### F16 — Returning to Stock Peloton (Interruptions & Resale Distinction)
+- **Test:** Accidental entry + Cancel; complete Step 1 (Enable Peloton) → press Back and verify Step 2 (**Choose Peloton as Home**) automatically reappears ready to tap; test choosing "Just once" vs. "Always"; test reboot after restore; test switching back to Bike Studio afterward.
+- **Resale note:** Confirm riders understand restoring Peloton Home preserves their personal accounts/apps/downloads (a seller still needs to sign out or factory reset before selling).
+
+---
+
+## 6. Hardware Compatibility Matrix
+
+Record real device coverage for every release — **never infer a pass** for untested hardware:
+
+| Hardware / OS | Mandatory Focus |
+|---|---|
+| **Bike Gen 2 (Android 7, 21.5")** | Grupetto hero fallback, no OpenRide/AfferFree confusion, legacy Settings/installer, 2 GB RAM responsiveness. |
+| **Bike Gen 3 / Early Bike+ (Android 8–9)** | Grupetto + AfferFree sensor path, legacy Home picker, overlay permissions. |
+| **Bike+ `TTR01` (Android 10–11, 23.8")** | Full ride, streaming, music, metrics, Bluetooth, protection, OTA recovery, and restore lifecycle. |
+| **Newer Bike+ `g700` (Android 13, 23.8")** | Modern Bluetooth/notification permissions, installer restrictions, background services, sleep/wake. |
+
+---
+
+## 7. Release Gate & Test Log Template
+
+| Cadence | Required Coverage |
+|---|---|
+| **Every release candidate** | On-bike physical check + F1–F6, F8–F10 (applicable P0s) + Static Hygiene Check (Appendix A). |
+| **When relevant area changes** | F7 (permissions), F11 (app discovery), F14 (customize), F15 (storage), F16 (restore). |
+| **Before major releases** | Full hardware matrix, overnight idle (F3), household handoff (F12), and 3–5 observed rider sessions. |
+
+**Block ship if:** any applicable P0 fails; rider can get trapped away from Home; a protected bike wakes to Peloton activation; a change loses layout/workout state; a failed update breaks Home or an existing ride app; or a required P0 hardware check is unreviewed `NOT TESTED`.
+
+```markdown
+| Build / Tag | Bike / Android | Flow | Evidence Tier | Result | First Wrong Tap / Notes |
+|---|---|---|---|---|---|
+| v0.9.9 | Bike+ TTR01 / Android 10 | F11 | Live Device QA | PASS | ... |
+```
+
+---
+
+## Appendix A — Static Copy & Hygiene Check (Pre-Release)
+
+Verify no rider-facing UI string leaks developer jargon (`adb`, `pm `, `HTTP`, `API`, `GitHub`, `APK`, `changelog`, `Plugin UI`) outside intentional collapsed **Show computer instructions** disclosures or internal constants:
+
+```bash
+grep -rnE '"[^"]*(adb |pm |HTTP|API |GitHub|APK|changelog|Plugin UI)' app/src/main/java \
+  | grep -vE 'api\.github|USER_AGENT|fullChangelogRegex|command = '
+```
+
+*(Also confirm README screenshots in `docs/images/` match the build tag being tested so documentation never contradicts the live UI.)*

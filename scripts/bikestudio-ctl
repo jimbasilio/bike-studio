@@ -78,6 +78,7 @@ pkg_version() {
 
 run_doctor() {
   local model api home peloton_inst peloton_dis plugin_dis studio_inst openride_inst grupetto_inst afferfree_inst afferfree_ver netflix_inst netflix_pip_dis free_mb state
+  local openride_compat afferfree_compat obtainium_compat smarttube_inst spotify_inst metrolist_inst aurora_inst obtainium_inst
   model="$(adb_cmd shell getprop ro.product.model | tr -d '\r')"
   api="$(adb_cmd shell getprop ro.build.version.sdk | tr -d '\r')"
   home="$(current_home)"
@@ -91,6 +92,14 @@ run_doctor() {
   afferfree_ver=$( [[ "$afferfree_inst" == "true" ]] && pkg_version "$PKG_AFFERFREE" || echo "" )
   netflix_inst=$(pkg_installed "$PKG_NETFLIX" && echo true || echo false)
   netflix_pip_dis=$( [[ "$netflix_inst" == "true" ]] && netflix_pip_disabled && echo true || echo false )
+  smarttube_inst=$(pkg_installed "org.smarttube.stable" && echo true || echo false)
+  spotify_inst=$(pkg_installed "com.spotify.music" && echo true || echo false)
+  metrolist_inst=$(pkg_installed "com.metrolist.music" && echo true || echo false)
+  aurora_inst=$(pkg_installed "com.aurora.store" && echo true || echo false)
+  obtainium_inst=$( (pkg_installed "dev.imranr.obtainium" || pkg_installed "dev.imranr.obtainium.fdroid") && echo true || echo false)
+  openride_compat=$( [[ "${api:-0}" -ge 29 ]] && echo true || echo false )
+  afferfree_compat=$( [[ "${api:-0}" -ge 26 ]] && echo true || echo false )
+  obtainium_compat=$( [[ "${api:-0}" -ge 26 ]] && echo true || echo false )
   free_mb="$(data_free_mb)"
 
   if [[ "$home" != "$PKG_STUDIO/"* ]]; then
@@ -113,12 +122,20 @@ run_doctor() {
   "peloton_activity_installed": ${peloton_inst},
   "peloton_activity_disabled": ${peloton_dis},
   "peloton_plugin_disabled": ${plugin_dis},
+  "openride_compatible": ${openride_compat},
   "openride_installed": ${openride_inst},
   "grupetto_installed": ${grupetto_inst},
+  "afferfree_compatible": ${afferfree_compat},
   "afferfree_installed": ${afferfree_inst},
   "afferfree_version": "${afferfree_ver}",
   "netflix_installed": ${netflix_inst},
-  "netflix_pip_disabled": ${netflix_pip_dis}
+  "netflix_pip_disabled": ${netflix_pip_dis},
+  "smarttube_installed": ${smarttube_inst},
+  "spotify_installed": ${spotify_inst},
+  "metrolist_installed": ${metrolist_inst},
+  "aurora_installed": ${aurora_inst},
+  "obtainium_compatible": ${obtainium_compat},
+  "obtainium_installed": ${obtainium_inst}
 }
 JSON
   else
@@ -129,10 +146,12 @@ JSON
     echo "Bike Studio:        ${studio_inst}"
     echo "Peloton Activity:   installed=${peloton_inst}, disabled=${peloton_dis}"
     echo "Peloton Plugin UI:  disabled=${plugin_dis}"
-    echo "OpenRide installed: ${openride_inst}"
+    echo "OpenRide:           installed=${openride_inst} (compatible=${openride_compat})"
     echo "Grupetto installed: ${grupetto_inst}"
-    echo "AfferFree:          installed=${afferfree_inst}${afferfree_ver:+ (v${afferfree_ver})}"
+    echo "AfferFree:          installed=${afferfree_inst}${afferfree_ver:+ (v${afferfree_ver})} (compatible=${afferfree_compat})"
     echo "Netflix installed:  ${netflix_inst} (mini-window disabled=${netflix_pip_dis})"
+    echo "Media apps:         smarttube=${smarttube_inst}, spotify=${spotify_inst}, metrolist=${metrolist_inst}"
+    echo "On-bike stores:     aurora=${aurora_inst}, obtainium=${obtainium_inst} (compatible=${obtainium_compat})"
   fi
 }
 

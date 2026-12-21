@@ -173,4 +173,57 @@ class BikeHealthTest {
         assertFalse(ApkInstaller.signaturesMatch(setOf("aaa"), setOf("bbb")))
         assertTrue(ApkInstaller.signaturesMatch(emptySet(), setOf("bbb")))
     }
+
+    @Test
+    fun `topBarStatus prioritizes critical storage and missing ride apps over softer warnings`() {
+        val healthy = BikeHealthReport(
+            guardState = GuardState.PROTECTED,
+            isDefaultHome = true,
+            currentHomePackage = "io.github.jimbasilio.bikestudio",
+            pelotonActivityInstalled = true,
+            pelotonActivityDisabled = true,
+            pelotonPluginDisabled = false,
+            openRideInstalled = true,
+            openRideVersion = "1.5.0",
+            openRideBetaInstalled = false,
+            openRideBetaVersion = null,
+            grupettoInstalled = true,
+            grupettoBetaInstalled = false,
+            afferFreeInstalled = false,
+            afferFreeVersion = null,
+            storage = StorageStatus(920, 4096, StorageLevel.HEALTHY),
+        )
+        assertEquals(GuardState.PROTECTED.badge, BikeHealth.topBarStatus(healthy).first)
+
+        // Flow 6b: simultaneous OTA PARTIAL + critical storage surfaces critical storage first
+        val otaPlusCritical = healthy.copy(
+            guardState = GuardState.PARTIAL,
+            pelotonActivityDisabled = false,
+            storage = StorageStatus(280, 4096, StorageLevel.CRITICAL),
+        )
+        assertTrue(BikeHealth.topBarStatus(otaPlusCritical).first.contains("Storage critical"))
+        assertEquals(StudioTheme.RED, BikeHealth.topBarStatus(otaPlusCritical).second)
+
+        // Missing ride app surfaces on top bar even when Home setup is PROTECTED
+        val noRideApps = healthy.copy(openRideInstalled = false, grupettoInstalled = false)
+        assertEquals("●  Add a riding app", BikeHealth.topBarStatus(noRideApps).first)
+
+        // Low storage outranks PARTIAL review-setup warning
+        val otaPlusLow = healthy.copy(
+            guardState = GuardState.PARTIAL,
+            pelotonActivityDisabled = false,
+            storage = StorageStatus(420, 4096, StorageLevel.LOW),
+        )
+        assertTrue(BikeHealth.topBarStatus(otaPlusLow).first.contains("Low storage"))
+    }
+
+    @Test
+    fun `friendlyHomeLabel avoids exposing raw package names`() {
+        assertEquals("Bike Studio", BikeHealth.friendlyHomeLabel(true, "io.github.jimbasilio.bikestudio"))
+        assertEquals("Peloton", BikeHealth.friendlyHomeLabel(false, AppCatalog.PKG_PELOTON_LAUNCHER))
+        assertEquals("Peloton", BikeHealth.friendlyHomeLabel(false, AppCatalog.PKG_PELOTON_ACTIVITY))
+        assertEquals("Lawnchair", BikeHealth.friendlyHomeLabel(false, "app.lawnchair", "Lawnchair"))
+        assertEquals("Another launcher", BikeHealth.friendlyHomeLabel(false, "com.unknown.home", null))
+        assertEquals("Not set", BikeHealth.friendlyHomeLabel(false, null, null))
+    }
 }

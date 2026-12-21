@@ -73,6 +73,7 @@ class StudioActivity : Activity() {
     private var checkingUpdates = false
     private var updateDialog: UpdateDialogController? = null
     private var allAppsOverlay: StudioDialogs.AllAppsHandle? = null
+    private var reopenRestoreOnResume = false
     private var audioRegistered = false
     private var pkgReceiverRegistered = false
     private var installReceiverRegistered = false
@@ -157,6 +158,10 @@ class StudioActivity : Activity() {
         refreshCachedUpdates()
         maybeAutoCheckUpdates()
         renderUpdatesUi()
+        if (reopenRestoreOnResume) {
+            reopenRestoreOnResume = false
+            healthReport?.let { openBikeHealth(it, focusReturnToStock = true) }
+        }
     }
 
     override fun onPause() {
@@ -375,14 +380,7 @@ class StudioActivity : Activity() {
         val report = BikeHealth.inspect(this, prefs)
         healthReport = report
 
-        val (pillText, pillAccent) = when {
-            report.guardState != GuardState.PROTECTED -> report.guardState.badge to report.guardState.accent
-            report.storage.level == StorageLevel.CRITICAL ->
-                "●  Storage critical  ·  ${report.storage.formattedFree()}" to StudioTheme.RED
-            report.storage.level == StorageLevel.LOW ->
-                "●  Low storage  ·  ${report.storage.formattedFree()}" to StudioTheme.YELLOW
-            else -> report.guardState.badge to report.guardState.accent
-        }
+        val (pillText, pillAccent) = BikeHealth.topBarStatus(report)
         healthPill?.apply {
             text = pillText
             setTextColor(pillAccent)
@@ -1567,6 +1565,7 @@ class StudioActivity : Activity() {
                         if (intent != null) openIntent(intent, app.label)
                     },
                     onAppInfo = { app -> openAppInfo(app.packageName, app.label) },
+                    onGetApps = { handleGetApps() },
                 )
             }
             return inner
@@ -1599,7 +1598,8 @@ class StudioActivity : Activity() {
                 openIntent(Intent(Settings.ACTION_HOME_SETTINGS), "Home screen settings")
             },
             onOpenPelotonAppInfo = { pkg ->
-                Toast.makeText(this, "Tap Enable on this screen to restore Peloton", Toast.LENGTH_LONG).show()
+                reopenRestoreOnResume = true
+                Toast.makeText(this, "Tap Enable, then press Back to finish Step 2", Toast.LENGTH_LONG).show()
                 openIntent(
                     Intent(
                         Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
@@ -1686,6 +1686,9 @@ class StudioActivity : Activity() {
             onUpdateAll = { statuses ->
                 apkInstaller.startBatch(statuses)
             },
+            onGetApps = {
+                handleGetApps()
+            },
             onDismissed = {
                 updateDialog = null
             },
@@ -1729,6 +1732,26 @@ class StudioActivity : Activity() {
             progress = apkInstaller.currentState,
             canInstall = apkInstaller.canRequestPackageInstalls(),
         )
+    }
+
+    private fun handleGetApps() {
+        val stores = AppCatalog.installedAppStores(installedApps)
+        if (stores.size == 1) {
+            launchAppStore(stores.first())
+        } else {
+            StudioDialogs.showGetAppsSheet(this, stores) { store ->
+                launchAppStore(store)
+            }
+        }
+    }
+
+    private fun launchAppStore(store: InstalledApp) {
+        Toast.makeText(
+            this,
+            "Opening ${store.label} — press Home anytime to return",
+            Toast.LENGTH_LONG,
+        ).show()
+        launchPackage(store.packageName, store.activityName, store.label)
     }
 
     private fun updateHeadphones() {

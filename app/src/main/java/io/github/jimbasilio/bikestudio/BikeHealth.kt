@@ -189,7 +189,7 @@ object BikeHealth {
                     id = "peloton_wake",
                     severity = DiagnosticSeverity.WARNING,
                     title = "Peloton sign-in may reappear",
-                    detail = "Turn off the Peloton sign-in app so it stays hidden after sleep.",
+                    detail = "Your rides still work — needs a quick one-time fix from a computer.",
                 ),
             )
         }
@@ -365,6 +365,44 @@ object BikeHealth {
             afferFreeVersion = afferFreeVersion,
             storage = inspectStorage(prefs),
         )
+    }
+
+    /**
+     * Picks the single highest-severity status to surface on the top-bar Bike Status pill so
+     * critical storage or missing ride apps are never hidden behind a softer setup warning.
+     */
+    fun topBarStatus(report: BikeHealthReport): Pair<String, Int> {
+        val hasRideApp = report.openRideInstalled ||
+            report.openRideBetaInstalled ||
+            report.grupettoInstalled ||
+            report.grupettoBetaInstalled
+        return when {
+            report.storage.level == StorageLevel.CRITICAL ->
+                "●  Storage critical  ·  ${report.storage.formattedFree()}" to StudioTheme.RED
+            report.guardState == GuardState.NEEDS_SETUP ->
+                report.guardState.badge to report.guardState.accent
+            !hasRideApp ->
+                "●  Add a riding app" to StudioTheme.YELLOW
+            report.storage.level == StorageLevel.LOW ->
+                "●  Low storage  ·  ${report.storage.formattedFree()}" to StudioTheme.YELLOW
+            report.guardState == GuardState.PARTIAL ->
+                report.guardState.badge to report.guardState.accent
+            else ->
+                report.guardState.badge to report.guardState.accent
+        }
+    }
+
+    /** Plain-English display name for the active Home screen package (avoids raw package IDs). */
+    fun friendlyHomeLabel(isDefaultHome: Boolean, currentHomePackage: String?, resolvedAppLabel: String? = null): String {
+        if (isDefaultHome) return "Bike Studio"
+        val pkg = currentHomePackage?.trim().orEmpty()
+        if (pkg.isEmpty()) return "Not set"
+        return when {
+            pkg == AppCatalog.PKG_PELOTON_LAUNCHER || pkg == AppCatalog.PKG_PELOTON_ACTIVITY || pkg.startsWith("com.peloton.") ->
+                "Peloton"
+            !resolvedAppLabel.isNullOrBlank() -> resolvedAppLabel
+            else -> "Another launcher"
+        }
     }
 
     private fun getVersionName(pm: PackageManager, pkg: String): String? =
