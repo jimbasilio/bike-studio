@@ -1,5 +1,6 @@
 package io.github.jimbasilio.bikestudio
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.ComponentName
@@ -1684,6 +1685,7 @@ class StudioActivity : Activity() {
         )
     }
 
+    @SuppressLint("UnspecifiedRegisterReceiverFlag") // API 33+ passes RECEIVER_NOT_EXPORTED; else branch is API < 33 only
     private fun registerInstallReceiver() {
         if (installReceiverRegistered) return
         val filter = IntentFilter(ApkInstaller.ACTION_INSTALL_RESULT)

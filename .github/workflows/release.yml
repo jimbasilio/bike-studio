@@ -1,48 +1,116 @@
-name: CI & Release
+name: Release
 
 on:
   push:
-    branches: ["main"]
-    tags: ["v*"]
-  pull_request:
-    branches: ["main"]
+    tags:
+      - "v*"
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
 
 jobs:
-  test:
+  verify:
+    name: Verify tag, tests & lint
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+      make_latest: ${{ steps.meta.outputs.make_latest }}
+      version_name: ${{ steps.meta.outputs.version_name }}
+      version_code: ${{ steps.meta.outputs.version_code }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate SemVer tag, ancestry, and Gradle version
+        id: meta
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Tag '$TAG' is not valid SemVer (expected vX.Y.Z or vX.Y.Z-prerelease)"
+            exit 1
+          fi
+
+          # Ensure the tagged commit is on main or a release/* branch.
+          CONTAINING_BRANCHES="$(git branch -r --contains "$GITHUB_SHA")"
+          if ! grep -qE '^[[:space:]]+origin/(main|release/.+)$' <<< "$CONTAINING_BRANCHES"; then
+            echo "::error::Tagged commit $GITHUB_SHA is not reachable from origin/main or origin/release/*"
+            exit 1
+          fi
+
+          EXPECTED_VERSION="${TAG#v}"
+          GRADLE_VERSION="$(sed -nE 's/^[[:space:]]*versionName[[:space:]].*releaseVersionName.*"([^"]+)".*$/\1/p' app/build.gradle)"
+          if [[ "$(wc -l <<< "$GRADLE_VERSION" | tr -d ' ')" != "1" || -z "$GRADLE_VERSION" || "$GRADLE_VERSION" != "$EXPECTED_VERSION" ]]; then
+            echo "::error::Tag version ($EXPECTED_VERSION) does not match app/build.gradle versionName ($GRADLE_VERSION)"
+            exit 1
+          fi
+
+          GRADLE_CODE="$(sed -nE 's/^[[:space:]]*versionCode[[:space:]].*releaseVersionCode.*:[[:space:]]*([0-9]+)\).*$/\1/p' app/build.gradle)"
+          if [[ ! "$GRADLE_CODE" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::Could not parse positive integer versionCode from app/build.gradle (got '$GRADLE_CODE')"
+            exit 1
+          fi
+
+          if [[ "$TAG" == *-* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+            echo "make_latest=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+            echo "make_latest=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "version_name=$EXPECTED_VERSION" >> "$GITHUB_OUTPUT"
+          echo "version_code=$GRADLE_CODE" >> "$GITHUB_OUTPUT"
+          echo "Verified tag $TAG (versionName=$GRADLE_VERSION, versionCode=$GRADLE_CODE)"
+
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@0723195856401067f7a2779048b490ace7a47d7c # v5
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           java-version: "17"
           distribution: "temurin"
-          cache: gradle
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
 
       - name: Grant gradlew execute permission
         run: chmod +x gradlew
 
-      - name: Run unit tests and debug build
-        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug
+      - name: Run unit tests and Android lint
+        run: ./gradlew :app:testDebugUnitTest :app:lintDebug
 
   release:
-    needs: test
-    if: startsWith(github.ref, 'refs/tags/v')
+    name: Build signed APK & publish Release
+    needs: verify
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           java-version: "17"
           distribution: "temurin"
-          cache: gradle
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
+        with:
+          cache-disabled: true
 
       - name: Grant gradlew execute permission
         run: chmod +x gradlew
@@ -62,19 +130,22 @@ jobs:
             fi
           done
           echo "$SIGNING_KEY" | base64 -d > app/release.p12
-          cat <<EOF > keystore.properties
+          cat <<KSEOF > keystore.properties
           storeFile=release.p12
           storeType=pkcs12
           storePassword=$KEY_STORE_PASSWORD
           keyAlias=$KEY_ALIAS
           keyPassword=$KEY_PASSWORD
-          EOF
+          KSEOF
 
       - name: Build signed release APK
         run: ./gradlew :app:assembleRelease
 
-      - name: Verify APK signature and prepare release artifacts
+      - name: Verify APK signature, metadata, and checksum
         id: pkg
+        env:
+          EXPECTED_VERSION: ${{ needs.verify.outputs.version_name }}
+          EXPECTED_CODE: ${{ needs.verify.outputs.version_code }}
         run: |
           set -euo pipefail
           TAG="${GITHUB_REF_NAME}"
@@ -83,6 +154,22 @@ jobs:
           cp "$SRC" "$OUT"
           APKSIGNER="$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name apksigner | sort -V | tail -n 1)"
           "$APKSIGNER" verify --print-certs "$OUT"
+          AAPT2="$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name aapt2 | sort -V | tail -n 1)"
+          BADGING_ALL="$("$AAPT2" dump badging "$OUT")"
+          PKG_LINE="$(grep -m1 '^package:' <<< "$BADGING_ALL")"
+          echo "$PKG_LINE"
+          if [[ "$PKG_LINE" != *"name='io.github.jimbasilio.bikestudio'"* ]]; then
+            echo "::error::Built APK package name mismatch"
+            exit 1
+          fi
+          if [[ "$PKG_LINE" != *"versionName='${EXPECTED_VERSION}'"* ]]; then
+            echo "::error::Built APK versionName does not match expected $EXPECTED_VERSION"
+            exit 1
+          fi
+          if [[ "$PKG_LINE" != *"versionCode='${EXPECTED_CODE}'"* ]]; then
+            echo "::error::Built APK versionCode does not match expected $EXPECTED_CODE"
+            exit 1
+          fi
           sha256sum "$OUT" > "${OUT}.sha256"
           cat "${OUT}.sha256"
           echo "apk=$OUT" >> "$GITHUB_OUTPUT"
@@ -93,9 +180,12 @@ jobs:
         run: rm -f app/release.p12 keystore.properties
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           generate_release_notes: true
+          fail_on_unmatched_files: true
+          prerelease: ${{ needs.verify.outputs.prerelease }}
+          make_latest: ${{ needs.verify.outputs.make_latest }}
           files: |
             ${{ steps.pkg.outputs.apk }}
             ${{ steps.pkg.outputs.sha }}

@@ -1,0 +1,40 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+
+language: "en-US"
+early_access: false
+
+reviews:
+  profile: "chill"
+  high_level_summary: true
+  collapse_walkthrough: true
+  poem: false
+  path_filters:
+    - "!**/gradle/wrapper/**"
+  auto_review:
+    enabled: true
+    drafts: false
+    auto_incremental_review: true
+    base_branches:
+      - "main"
+    ignore_usernames:
+      - "dependabot[bot]"
+    ignore_title_keywords:
+      - "[WIP]"
+      - "WIP:"
+      - "DO NOT MERGE"
+  path_instructions:
+    - path: "app/src/main/**"
+      instructions: |
+        Bike Studio is a standalone Android Home launcher for Peloton Bike/Bike+ tablets (minSdk 24 / Android 7, targetSdk 34, zero AndroidX dependencies).
+        Focus reviews on:
+        - Android API-level safety for minSdk 24 (guard API 26/29/33+ calls properly).
+        - PackageInstaller, BroadcastReceiver, and activity lifecycle races or leaks.
+        - AppUpdateEngine security: HTTPS-only GitHub release URLs, prerelease filtering, and preserving app data on upgrades.
+        - Ignore formatting nitpicks and i18n/hardcoded-string warnings.
+    - path: "app/src/test/**"
+      instructions: "Focus on test assertions, edge cases, and catching regressions in updater parsing, semver comparison, and bike health checks."
+    - path: "scripts/**"
+      instructions: |
+        Verify scripts remain strictly non-destructive: never root tablets, never run pm uninstall on stock Peloton packages (only reversible pm disable-user), always use adb install -r, and protect default HOME launcher checks.
+    - path: ".github/**"
+      instructions: "Check workflow permissions (least privilege), pinned action SHAs, release tag/prerelease handling, and secret cleanup."
