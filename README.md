@@ -1,185 +1,321 @@
 # Bike Studio
 
-A purpose-built Android home screen for Peloton Bike and Bike+ tablets (Android 7+, 21.5"–23.8" landscape touchscreen).
+A dedicated, big-screen Android home screen for Peloton Bike and Bike+ tablets, built for free riding classes, live cycling stats, and streaming apps.
 
 ![Bike Studio Home screen on Peloton Bike+](docs/images/home.png)
 
-When using a Peloton tablet with third-party riding apps, standard Android launchers like Lawnchair or Nova are designed for handheld phones rather than a 22-inch landscape screen, and the stock Peloton activation screen can reappear after the tablet sleeps.
-
-**Bike Studio** provides a clean, dedicated home screen tailored for the bike's display:
-- **Reversible, non-root setup:** no rooting, no permanent changes, and no factory reset needed to go back. You can return to stock Peloton right on the bike in two steps.
-- **Built around open-source riding apps:** launches [OpenRide](https://github.com/digitalducktape/OpenRide) for coached classes, ride history, and a floating metrics card over other apps, and pairs cleanly with [Grupetto](https://github.com/doudar/grupetto) for live overlay metrics and Bluetooth FTMS / ANT+ / DirCon broadcast (Zwift, Garmin, Wahoo, smartwatches).
-- **Adaptive Home & Primary Hero:** automatically discovers installed streaming, music, and training apps (including Android TV apps), adapts the left Hero card automatically (`OpenRide` → `Grupetto` → your ride app, or pin any app via **Customize → Change primary app**), and starts with a clean 2×2 grid (3 favorite apps + All Apps) that expands up to 5 favorites using the in-place **Customize** grid editor.
-- **Bike Status, Setup Check & Restore Peloton:** checks whether Bike Studio is the default Home screen, runs read-only **Setup Check** diagnostics (sensor driver overlap, Android version compatibility, `/data` storage headroom) with **Ride Setup** quick guides, and includes a guided two-step flow to restore the original Peloton Home screen anytime.
-- **In-app Updates, Installs & Changelogs:** checks official GitHub Releases for core ride apps (**OpenRide**, **Grupetto**, **AfferFree**, and **Bike Studio**), verifies APK signing certificates before installing updates, shows combined release notes across every version you're behind, and lets you install or update core apps right from the bike with no computer needed after initial setup.
+> ### Is this for me?
+>
+> **For Peloton Bike and Bike+ owners:** Bike Studio is designed for riders who are no longer using a Peloton All-Access membership and want to ride with free or third-party cycling, streaming, and music apps instead.
+>
+> - **Billing is separate:** Installing Bike Studio does not cancel or change your Peloton membership. Manage your subscription directly with Peloton.
+> - **Peloton's own classes:** If you turn on optional sleep/wake protection, Peloton's sign-in screen and built-in class screens are turned off rather than deleted, so you will not use Peloton's own classes until you **Restore Peloton Home**.
+> - **100% reversible:** No rooting, no permanent changes, and no factory reset needed to switch back. You can **Restore Peloton Home** right on the bike anytime.
+> - **Selling your bike later?** Restoring Peloton Home keeps your installed apps, logins, and app data, so sign out of your accounts or factory reset the tablet before selling or giving away the bike.
+> - **Other bike tablets:** Bike Studio also runs on other Android 7+ landscape bike tablets (skip the Peloton sleep/wake protection step; non-16:9 screens are untested).
 
 <details>
-<summary>More screenshots (All Apps, App Updates, Bike Status &amp; Customize Home)</summary>
+<summary>More screenshots (All Apps, App Updates, Bike Status, and Customize Home)</summary>
 
 ![Compact 6-column All Apps grid](docs/images/all-apps.png)
 
-![App Updates with GitHub Releases and changelogs](docs/images/updates.png)
+![App Updates with official releases and release notes](docs/images/updates.png)
 
-![Bike Status with storage headroom and Restore Peloton](docs/images/bike-status.png)
+![Bike Status with storage headroom and Restore Peloton Home](docs/images/bike-status.png)
 
-![In-place WYSIWYG Customize Home](docs/images/customize.png)
+![In-place Customize Home editor](docs/images/customize.png)
 
 </details>
 
 ---
 
-## What You'll Want Installed
+## What Do You Want to Do?
 
-You only need a **USB cable** (USB-C for Bike+, Micro-USB for Gen 2 Bike) and a laptop for a one-time ~5-minute setup.
+Pick the riding style that matches how you plan to use your bike:
 
-| App | What it does | Link |
+| Your goal | Recommended setup on the bike | Notes |
 |---|---|---|
-| **Bike Studio** *(this repo)* | The landscape home screen, app shelf, Bike Status, in-app updates, and Restore Peloton wizard | [Latest Release](https://github.com/jimbasilio/bike-studio/releases/latest) |
-| **OpenRide** | Free coached cycling classes (YouTube), ride tracking/history, and a floating metrics card while watching other apps | [digitalducktape/OpenRide](https://github.com/digitalducktape/OpenRide) |
-| **Grupetto** *(recommended)* | Live floating metrics bar over any app + Bluetooth FTMS / ANT+ / DirCon broadcast for Zwift, bike computers, or smartwatches | [doudar/grupetto](https://github.com/doudar/grupetto) |
-| **AfferFree** *(sensor driver)* | Open-source USB bike sensor driver so OpenRide and Grupetto can read cadence, resistance, and power directly on newer firmware | [doudar/AfferFree](https://github.com/doudar/AfferFree) |
-| **OpenPelo** *(optional)* | Point-and-click desktop installer for Mac/Windows if you don't want to touch a terminal | [doudar/Openpelo](https://github.com/doudar/Openpelo) |
+| **Take free guided classes** | **Bike Studio** + **OpenRide** *(plus **Grupetto** if you also want stats over Netflix/YouTube or watch/Zwift broadcast)* | OpenRide requires Android 10+. |
+| **Watch shows with live cycling numbers** | **Bike Studio** + **Grupetto** | Works on Android 7+. Add Netflix, Prime Video, Spotify, or YouTube anytime. |
+| **Use your own ride apps (or start simple)** | **Bike Studio** alone | You can install OpenRide or Grupetto later right on the bike from **Updates**. |
 
-Plus everyday streaming and music apps while riding — **Netflix** (often already on the bike), **SmartTube** (ad-free YouTube), **Prime Video**, **Spotify**, Disney+, Firefox, etc. — Bike Studio picks them up automatically as soon as they're installed.
+### What goes on your bike vs. your computer
 
-### Compatibility & Tested Hardware
+You only need a laptop or desktop computer and a **data-capable USB cable** once for initial setup. After that, everyday riding and core ride-app updates happen directly on the bike.
 
-- **Verified on hardware:** Peloton **Bike+** (`PLTN-TTR01`, 23.8" 1080p, Android 9–11).
-- **Supported by build (`minSdk 24` / Android 7.0+):** Peloton **Bike Gen 2** (`PLTN-RB1V1`, 21.5" 1080p), **Bike Gen 3** (`PLTN-RB1VQ`, 21.5" 1080p), and newer **Bike+** tablets (`g700` / Android 13). All Bike and Bike+ tablets share the same 1920×1080 landscape layout, so the UI scales to both screen sizes.
-- **Note on companion apps on older tablets:** **Grupetto** (`Android 5+`) and **OpenPelo** (`Android 7+`) support older Gen 2 tablets, while **OpenRide** currently requires **Android 10+** (`minSdk 29`) and **AfferFree** requires **Android 8+** (`minSdk 26`).
-- **Have a Gen 2, Gen 3, Android 7–8, or Android 13 tablet?** If you try Bike Studio on one of those models, please [open a quick GitHub Issue](https://github.com/jimbasilio/bike-studio/issues) with your tablet model and Android version (shown by `./scripts/bikestudio-ctl doctor`) so we can expand the verified hardware list.
+**On your bike:**
+
+| Role | App | What it does | Link |
+|---|---|---|---|
+| **Required** | **Bike Studio** *(this repo)* | Big-screen home screen, app shelf, Bike Status, on-bike updates for core ride apps, and guided **Restore Peloton Home** | [Latest Release](https://github.com/jimbasilio/bike-studio/releases/latest) |
+| **Recommended** | **OpenRide** | Free coached cycling classes, ride history, and built-in music controls (Android 10+) | [digitalducktape/OpenRide](https://github.com/digitalducktape/OpenRide) |
+| **Recommended** | **Grupetto** | Live floating cycling numbers over any app, plus broadcast to smartwatches, bike computers, or Zwift (Android 5+) | [doudar/grupetto](https://github.com/doudar/grupetto) |
+
+**On your computer (one time):**
+- Choose **one** setup tool: [OpenPelo](https://github.com/doudar/Openpelo) (point-and-click Mac/Windows installer), a **local AI assistant** (using [AGENTS.md](AGENTS.md)), or a **manual terminal** (`adb`).
+- Need Netflix, Spotify, Prime Video, or YouTube on the bike? See [Adding Netflix, Spotify & YouTube](#adding-netflix-spotify--youtube) below. Most bikes do not need a separate sensor driver (if your numbers ever go missing, see [Troubleshooting & Storage](#troubleshooting--storage)).
+
+### How OpenRide and Grupetto fit together
+
+First-time riders often ask why there are two cycling apps:
+
+- **OpenRide** is where you browse and take free coached classes. It also includes its own built-in metrics display.
+- **Grupetto** runs a floating live stats bar over *any* app (Netflix, YouTube, Prime Video, OpenRide, etc.) and sends your ride metrics to smartwatches, bike computers, or Zwift.
+
+If you install both, turn off OpenRide's floating stats inside OpenRide Settings so two stat bars do not overlap. If you also install OpenRide Beta alongside Standard, you can pick which version **Take a Class** launches inside **Updates**.
 
 ---
 
-## Step 0: One-Time Prep on Your Bike (2 minutes)
+## Choose Your Setup Path
 
-Every setup method below starts with turning on Android's built-in USB Debugging (a standard Android developer setting, not rooting):
+| Setup path | Best for | What you need | Sleep/wake protection |
+|---|---|---|---|
+| **1. Point-and-Click with OpenPelo** *(Recommended)* | Non-technical riders who do not want to use a terminal | Mac or Windows PC + USB data cable | Optional (needs a Bash terminal + cloned repo; see below) |
+| **2. Guided AI Assistant (`AGENTS.md`)** | Riders who already use a local CLI or IDE AI assistant | Local USB-capable AI assistant + Mac/Linux or Windows (Git Bash/WSL) + USB data cable | Included as an optional guided step |
+| **3. Manual Terminal (ADB)** | Technical users who prefer direct command-line control | `adb` (`android-platform-tools`) + USB data cable; Bash (Mac/Linux or Git Bash/WSL on Windows) for `bikestudio-ctl` | Optional (`./scripts/bikestudio-ctl protect`) |
+
+---
+
+## Step 0: Prepare Your Bike (All Setup Paths)
+
+Every setup path starts by turning on Android's built-in USB Debugging (a standard Android developer setting, not rooting):
 
 1. On your Peloton screen, open **Settings → Device Settings → System → About Tablet**.
 2. Tap **Build Number** 7 times until it says *"You are now a developer."*
 3. Go back one screen to **System → Developer Options** and turn on **USB Debugging**.
-4. Connect your laptop to the tablet's USB port (see hardware notes below). When the bike pops up **"Allow USB debugging?"**, check *Always allow from this computer* and tap **Allow**.
+4. Connect your computer to the tablet's USB port using the cable tips below. When the bike pops up **"Allow USB debugging?"**, check *Always allow from this computer* and tap **Allow**.
 
-### Finding the USB Port (Cable Tips)
-- **Peloton Bike+ (USB-C):** Swivel the touchscreen around so you can see the back. There is **no cover panel to remove** — the 3-port oval sits right out in the open underneath the swivel arm, just above the red **PELOTON** tab:
-  - **Leave the middle USB-C cable plugged in** (that's the bike's power & sensor connection).
-  - Plug your laptop into the **open bottom USB-C port** using a **slim-housing USB-C data cable** (the oval opening is recessed, so thick molded/rugged plugs may not seat fully).
-  - Avoid charge-only cables — if `adb devices` shows nothing, try a different data cable first.
+### Finding the USB port (cable tips)
+
+> **Important (Peloton Bike+):** **Leave the middle USB-C cable plugged in.** That middle cable powers the screen and carries the bike's sensor data. Plug your computer into the **open bottom USB-C port** instead.
+
+- **Peloton Bike+ (USB-C):** Swivel the touchscreen around so you can see the back. There is no cover panel to remove. The 3-port oval sits out in the open underneath the swivel arm, just above the red **PELOTON** tab. Use a **slim-housing USB-C data cable** because the oval opening is recessed and thick molded plugs may not seat fully.
 
 ![Peloton Bike+ rear USB-C port location and cable connection](docs/images/bike-plus-usbc.jpg)
 
-- **Peloton Bike (Gen 2 / Gen 3, Micro-USB):** The Micro-USB port is on the rear of the touchscreen. Make sure you use a **data-capable** Micro-USB cable (many cheap Micro-USB cords are charge-only).
-- *(Optional: once connected over USB, you can switch to Wi-Fi ADB with `adb tcpip 5555`.)*
+- **Peloton Bike (Gen 2 / Gen 3, Micro-USB):** The Micro-USB port is on the rear of the touchscreen. Use a **data-capable** Micro-USB cable (many inexpensive cords are charge-only).
+
+### My computer can't find the bike
+
+If OpenPelo or `adb devices` does not see your bike:
+
+1. **Try a different USB cable:** Many USB-C and Micro-USB cords are charge-only and carry no data. On Bike+, also make sure a bulky plug is not stopped by the recessed oval housing.
+2. **Check the bike screen for the permission prompt:** Wake the screen and look for **"Allow USB debugging?"**. Tap *Always allow from this computer* and **Allow**.
+3. **Confirm USB Debugging is still on:** Open **Settings → Device Settings → System → Developer Options** and toggle **USB Debugging** off and back on.
+4. **Try a different USB port on your computer:** Plug directly into the laptop or PC instead of an unpowered USB hub. On Windows, if Device Manager shows an unrecognized Android device, install the standard Google USB / Android ADB driver.
+
+<details>
+<summary>Advanced: Optional Wi-Fi ADB after USB setup</summary>
+
+Start over USB first. Once `adb devices` recognizes your bike over USB, you can optionally switch to Wi-Fi ADB on the same local network:
+
+```bash
+adb tcpip 5555
+adb connect <BIKE_IP>:5555
+```
+
+</details>
 
 ---
 
-## Getting Set Up (Pick the Path That Fits You)
+## Install Bike Studio (Pick One Path)
 
-### Option A: Guided Setup with Your AI Assistant (Easiest — 5-Minute Conversation)
+### Path 1: Point-and-Click with OpenPelo (Best for Most Riders)
 
-Plug your laptop into the bike and let your local AI assistant run the built-in **[AGENTS.md](AGENTS.md) Day-0 Setup Wizard**. It inspects your tablet's model, Android version, and free storage with `scripts/bikestudio-ctl --json doctor`, asks you 3–4 plain-English questions about how you like to ride and what you watch or listen to, recommends only apps compatible with *your* bike, and waits for your approval before changing anything. Not sure what to pick? Just say **"Give me the standard setup."**
+1. Download and open [OpenPelo](https://github.com/doudar/Openpelo) on your Mac or Windows computer with your bike plugged in.
+2. Download the latest Bike Studio APK from [Latest Release](https://github.com/jimbasilio/bike-studio/releases/latest).
+3. Use OpenPelo to install **Bike Studio**, plus **OpenRide** (Android 10+) and/or **Grupetto** based on the setup you picked above.
+4. Continue to [Make Bike Studio Your Home Screen](#make-bike-studio-your-home-screen) below.
 
-Paste this into your local AI assistant (**Gemini CLI**, **Claude Code**, **OpenAI Codex CLI**, **Antigravity**, or **Cursor**):
+### Path 2: Guided Setup with a Local AI Assistant (`AGENTS.md`)
+
+If you already use a local CLI or IDE AI assistant (**Gemini CLI**, **Claude Code**, **OpenAI Codex CLI**, **Antigravity**, or **Cursor**), it can run the built-in [AGENTS.md](AGENTS.md) Day-0 Setup Wizard. It inspects your bike read-only first, asks 3-4 plain-English questions about how you want to ride and what you watch or listen to, recommends only apps compatible with your tablet, and waits for your approval before making any changes. Not sure what to pick? Just say **"Give me the standard setup."**
+
+Paste this into your local AI assistant:
 
 > Clone `https://github.com/jimbasilio/bike-studio` and run the Day-0 setup interview in `AGENTS.md` for my Peloton. Inspect my bike first, recommend a compatible setup, and wait for my approval before making changes.
 
-> **Note:** Web-only chat (`chatgpt.com`, `claude.ai`, `gemini.google.com`) can't talk to a USB cable directly — you need a local CLI or IDE assistant.
+> **Note:** Web-only chat (`chatgpt.com`, `claude.ai`, `gemini.google.com`) cannot talk to a USB cable directly. You need a local CLI or IDE assistant, plus a Bash shell (Mac/Linux terminal, or Git Bash/WSL on Windows) for the helper script.
 
 <details>
 <summary>Quick start for local AI assistants (Gemini CLI, Claude Code, Codex, Antigravity/Cursor)</summary>
 
-- **Gemini CLI** *(free tier available with a personal Google account — rate limits/quotas vary, YMMV)*: install Node.js, run `npx @google/gemini-cli`, and sign in with Google.
+- **Gemini CLI** *(free tier available with a personal Google account; rate limits and quotas vary)*: install Node.js, run `npx @google/gemini-cli`, and sign in with Google.
 - **Claude Code** *(paid Claude plan or API key)*: run `claude`.
 - **OpenAI Codex CLI** *(paid ChatGPT plan or API key)*: run `codex`.
 - **Antigravity / Cursor**: open a workspace and paste the prompt directly.
 
 </details>
 
-### Option B: Point-and-Click with OpenPelo (No Terminal)
+### Path 3: Manual Terminal Setup (ADB)
 
-1. Download and run [OpenPelo](https://github.com/doudar/Openpelo) on your Mac or Windows PC.
-2. Use OpenPelo to install **OpenRide**, **Grupetto**, **AfferFree** (if needed for your firmware), and the **Bike Studio** APK.
-3. On the bike, press **Home** (or open **Settings → Apps → Default apps → Home app**) and select **Bike Studio → Always**.
-4. *(Optional)* To keep Bike Studio active across sleep/wake without the Peloton activation prompt reappearing, run one command from your computer:
-   ```bash
-   ./scripts/bikestudio-ctl protect
-   ```
+Make sure `adb` (`android-platform-tools`) is installed and `adb devices` shows your bike as `device`. Download the latest Bike Studio APK from [Latest Release](https://github.com/jimbasilio/bike-studio/releases/latest).
 
-### Option C: Manual 4-Command Setup (Terminal / ADB)
-
-Make sure `adb` (`android-platform-tools`) is installed and `adb devices` shows your bike as `device`:
+On **Mac, Linux, or Windows (Git Bash / WSL)** with this repository cloned:
 
 ```bash
 # 1. Inspect the bike (read-only)
 ./scripts/bikestudio-ctl doctor
 
-# 2. Install the latest signed Bike Studio APK from Releases (or build from source)
-#    Once Bike Studio is installed, you can install OpenRide, Grupetto, and AfferFree right from App Updates on the bike.
-./scripts/bikestudio-ctl install bike-studio-v0.9.8.apk
+# 2. Install the Bike Studio APK you downloaded from Latest Release
+#    Once Bike Studio is installed, you can install and update OpenRide and Grupetto right from Updates on the bike.
+./scripts/bikestudio-ctl install <downloaded-bike-studio.apk>
+```
 
-# 3. On the bike screen: set Bike Studio as Default Home (Settings -> Default apps -> Home app)
+*(If you are on Windows PowerShell or Command Prompt without Bash, you can install the downloaded APK directly with `adb install -r <downloaded-bike-studio.apk>`.)*
 
-# 4. Disable the Peloton activation prompt across sleep/wake (refuses to run until Home is verified)
+Then continue to [Make Bike Studio Your Home Screen](#make-bike-studio-your-home-screen) below.
+
+---
+
+## Make Bike Studio Your Home Screen
+
+1. On the bike screen, press the **Home** button (or open **Settings → Apps → Default apps → Home app**).
+2. Select **Bike Studio → Always**.
+3. If you installed Bike Studio by itself, open **Updates** in the top bar on the bike to install **OpenRide** (Android 10+) and/or **Grupetto** with no computer needed.
+
+### Optional: Stop Peloton's sign-in screen from reappearing after sleep
+
+This step is **optional**. If you skip it:
+- Bike Studio still works as your Home screen, all your riding and streaming apps work normally, and pressing Home always brings you back to Bike Studio.
+- Peloton's sign-in screen may reappear after the tablet sleeps, and Bike Studio's top status pill will show a yellow **Review setup** note once you have OpenRide or Grupetto installed (before that, it shows **Add a riding app**).
+
+To keep Bike Studio on screen after sleep and wake (and automatically turn off Netflix's floating mini-window on Android 8+ if Netflix is installed), run one command from a **Bash terminal** (Mac/Linux terminal, or **Git Bash / WSL** on Windows) inside the cloned repository:
+
+```bash
 ./scripts/bikestudio-ctl protect
 ```
 
+`protect` refuses to run until Bike Studio is verified as your default Home screen. It turns off Peloton's sign-in screen non-destructively (nothing is deleted or rooted) and can be reversed anytime via [Restore Peloton Home](#restore-peloton-home-anytime).
+
 ---
 
-## How OpenRide and Grupetto Fit Together
+## Your First Ride
 
-First-time users often wonder why there are two cycling apps:
+Once Bike Studio is on your screen, you can unplug the USB cable and put your computer away.
 
-- **OpenRide** is where you browse and take free coached classes. It can also show its own built-in stats.
-- **Grupetto** runs a richer floating stats bar over *any* app (Netflix, YouTube, OpenRide, etc.) and broadcasts your bike's power/cadence over Bluetooth & ANT+ so watches, bike computers, or Zwift can read your ride.
+1. **Take a guided class:** Tap the main ride card on the left (**Take a Class** in OpenRide) to browse and start a free coached ride.
+2. **Watch Netflix or shows with live cycling numbers:** Start **Grupetto** so your floating stats bar is running, then tap **Netflix**, **Prime Video**, **YouTube**, or any other streaming app from your Home favorites (or **All Apps**). Press **Home** anytime to return cleanly to Bike Studio.
+3. **Pair your headphones:** Tap the **Headphones** pill in the top bar to open Bluetooth settings and pair your earbuds or headphones. Once connected, the pill shows your headphones' name.
+4. **Make Home yours:** Bike Studio starts with a clean 2×2 grid (3 favorite apps + **All Apps**). Tap **Customize** anytime to rearrange tiles, expand to 5 favorites, or change which app appears on the main left card.
+5. **Sharing the bike with someone else:** When you finish a ride, stop playback or end your workout, disconnect your headphones if another rider uses their own pair, and tap **Home** so Bike Studio is ready for the next rider. Favorites and Home layout are shared across the tablet, and every installed app is always reachable in **All Apps**.
 
-*(Tip: if you use both, turn off OpenRide's floating stats inside OpenRide Settings so you don't see two sets of numbers at once. If you also have OpenRide Beta installed alongside Standard, you can pick which version **Take a Class** launches right inside **Updates**.)*
+---
 
-### Streaming & Music Apps on Your Bike (Netflix, Spotify, YouTube Music, SmartTube)
+## Adding Netflix, Spotify & YouTube
 
-Bike Studio’s built-in **Updates** handles your core riding apps (**OpenRide**, **Grupetto**, **AfferFree**, and **Bike Studio**). For everyday streaming and music apps, Peloton tablets don’t ship with Google Play Services — here is the cleanest way to install and keep them updated:
+Bike Studio's built-in **Updates** handles your core riding apps (**OpenRide**, **Grupetto**, and **Bike Studio**, plus **AfferFree** if needed or already installed). Because Peloton tablets do not include Google Play Services, everyday streaming, music, and community apps are installed and updated through on-bike app stores instead.
 
-| What you want | How to get & update it | Notes |
-|---|---|---|
-| **Netflix** | Often pre-installed on Peloton firmware (or via **Aurora Store**) | Bike Studio picks it up automatically; see the mini-window tip below |
-| **Spotify, Apple Music, Pandora, SiriusXM** | **Aurora Store** (official F-Droid / AuroraOSS release, or via OpenPelo) | No Google Play Services needed; OpenRide’s built-in MiniPlayer discovers & controls them automatically |
-| **Prime Video, Disney+, Max, Audible** | **Aurora Store** | Standard Android apps, no Google Play Services needed |
-| **YouTube (TV layout)** | **SmartTube** (official GitHub Releases, OpenPelo, or **Obtainium**) | Purpose-built for big landscape screens |
-| **YouTube Music** | **Metrolist** (`Metrolist-foss.apk` via GitHub Releases, **Obtainium**, or **Droid-ify** / IzzyOnDroid) — or `music.youtube.com` in **Firefox** | Official Google YT Music requires Google Play Services and won’t sign in natively. Metrolist integrates natively with OpenRide’s MiniPlayer *(finish its setup wizard once; same third-party YouTube client caveat as SmartTube)* |
+### Which on-bike store does what
 
-Once **Aurora Store**, **Obtainium**, or **Droid-ify / F-Droid** is installed, Bike Studio’s **`+ Get Apps`** button (in **All Apps**) and **`More Apps ↗`** button (in **Updates**) open it in one tap — no computer needed after initial setup.
+| On-bike store | Best for | Examples | Tablet requirement |
+|---|---|---|---|
+| **Aurora Store** ([F-Droid](https://f-droid.org/packages/com.aurora.store/)) | Everyday streaming & music apps | Netflix (if not already pre-installed), Spotify, Prime Video, Disney+, Max, Apple Music, Audible, Pandora, SiriusXM | Android 5+ |
+| **Obtainium** ([GitHub Releases](https://github.com/ImranR98/Obtainium/releases)) | Community apps and one-tap GitHub updates | SmartTube (TV-layout YouTube), Metrolist (YouTube Music) | Android 8+ |
+| **Droid-ify** ([GitHub Releases](https://github.com/Droid-ify/client/releases)) | Open-source app store on older Android 7 tablets | Aurora Store, Metrolist (via IzzyOnDroid), Firefox | Android 7+ |
 
-**Netflix mini-window tip:** When you press Home while watching Netflix, Android normally shrinks Netflix into a small floating video window over Bike Studio and your stats bar. Running `./scripts/bikestudio-ctl protect` turns that mini-window off automatically, or you can toggle it anytime:
+Once **Aurora Store**, **Obtainium**, or **Droid-ify** is installed (via OpenPelo, the AI setup wizard, or ADB), Bike Studio's **`+ Get Apps`** button (in **All Apps**) and **`More Apps ↗`** button (in **Updates**) open it in one tap right on the bike with no computer needed.
+
+### Notes on popular apps
+
+- **Netflix:** Often pre-installed on Peloton tablets (or available via **Aurora Store**). Bike Studio detects it automatically. Optional sleep/wake protection (`./scripts/bikestudio-ctl protect`) disables Netflix's floating mini-window automatically on Android 8+ so pressing Home returns cleanly to Bike Studio.
+- **Spotify, Apple Music, Pandora, SiriusXM:** Install from **Aurora Store**. OpenRide's built-in MiniPlayer discovers and controls them automatically while you ride.
+- **YouTube (SmartTube) & YouTube Music (Metrolist):** The official Google YouTube Music app requires Google Play Services and will not sign in natively on Peloton tablets. Riders typically use [SmartTube](https://github.com/yuliskov/SmartTube/releases) for TV-layout YouTube and [Metrolist](https://github.com/MetrolistGroup/Metrolist/releases) (`Metrolist-foss.apk`) for YouTube Music (or `music.youtube.com` in Firefox). Open Metrolist once to finish its welcome wizard and sign in so OpenRide's MiniPlayer detects it automatically.
+  > **Heads-up on third-party YouTube clients:** SmartTube and Metrolist are unofficial third-party YouTube clients. They work without Google Play Services, though YouTube changes can occasionally require an app update and third-party clients may conflict with YouTube's Terms of Service.
+
+<details>
+<summary>Optional: Manually toggle Netflix's floating mini-window</summary>
+
+When you press Home while watching Netflix on Android 8+, Android normally shrinks Netflix into a small floating video window over Bike Studio and your stats bar. Running `./scripts/bikestudio-ctl protect` turns that mini-window off automatically. You can also toggle it manually anytime from a Bash terminal with this repo cloned:
 
 ```bash
-./scripts/bikestudio-ctl netflix-pip off   # keep Home clean when leaving Netflix
-./scripts/bikestudio-ctl netflix-pip on    # re-enable Netflix mini-window
+./scripts/bikestudio-ctl netflix-pip off     # keep Home clean when leaving Netflix
+./scripts/bikestudio-ctl netflix-pip on      # re-enable Netflix mini-window
+./scripts/bikestudio-ctl netflix-pip status  # check current setting
 ```
 
-> **Storage tip:** Peloton Bike and Bike+ tablets have a modest `/data` partition (~4 GB usable app space, much of it used by pre-installed system software). The core **Bike Studio + OpenRide + Grupetto + SmartTube** stack uses ~130 MB, leaving plenty of room for Netflix, Prime Video, and Spotify/Metrolist — just keep **Smart Downloads / Offline Downloads** turned off in those apps and aim to keep at least ~400 MB free for smooth updates. Bike Studio monitors free space automatically in **Bike Status** (tap the Storage card to jump straight to Android's Storage breakdown) and alerts you in the top bar if storage gets low.
+</details>
 
 ---
 
-## Restoring Original Peloton Home (Anytime)
+## Troubleshooting & Storage
 
-Nothing here roots the tablet or deletes Peloton's software.
+### My cycling numbers are missing or dropping out (AfferFree)
 
-- **Right on the bike (no computer needed):** Open **Bike Status** in the top bar and scroll to **Restore Original Peloton Home**. Step 1 opens Peloton's App Info screen where you tap **Enable**; Step 2 opens Android's Home picker where you pick **Peloton → Always**.
-- **From a computer (1 command):**
+Most Peloton bikes work out of the box with OpenRide and Grupetto's built-in sensor support. If your cadence, resistance, or power does not show up:
+
+1. **Pedal briefly to wake the bike sensors**, and accept any USB sensor permission prompt on screen.
+2. **Check for duplicate overlays:** If you run both OpenRide and Grupetto, turn off OpenRide's floating stats inside OpenRide Settings so two stat bars do not overlap.
+3. **Check Bike Status:** Open **Bike Status** in the top bar to see if Setup Check reports a sensor-sharing warning.
+4. **Only if needed, install AfferFree:** Some newer Peloton firmware blocks direct sensor access, or older OpenRide versions need a shared sensor driver when running alongside Grupetto. If **Bike Status** shows a sensor-sharing warning, tap **Open App Updates** to install [AfferFree](https://github.com/doudar/AfferFree/releases) (Android 8+) right on the bike. Otherwise, **Updates** only lists AfferFree once it is installed, so install it from your computer via OpenPelo or ADB if needed (after that, **Updates** keeps it up to date automatically).
+
+### Peloton's sign-in screen came back
+
+Occasionally a Peloton system update resets your Home app or turns Peloton's sign-in screen back on. Bike Studio checks live status every time it opens:
+
+- **Red `Finish setup` pill:** Bike Studio is no longer set as your default Home screen. Tap the pill (or go to **Settings → Apps → Default apps → Home app**) and choose **Bike Studio → Always**.
+- **Yellow `Review setup` pill:** Bike Studio is still your Home screen, but Peloton's sign-in screen is enabled again and may appear after sleep (if OpenRide and Grupetto are not installed yet, or storage is low, those notices appear in the pill first). Your rides still work normally; whenever convenient, reconnect your computer and run `./scripts/bikestudio-ctl protect`.
+
+### Running low on storage
+
+Peloton Bike and Bike+ tablets have a modest amount of usable app storage (~4 GB total, much of it used by built-in system software). Bike Studio + OpenRide + Grupetto + SmartTube together use only ~130 MB, leaving plenty of room for Netflix, Prime Video, and Spotify or Metrolist.
+
+- Keep **Smart Downloads / Offline Downloads** turned off inside Netflix, Prime Video, and music apps so offline videos do not fill the tablet.
+- Aim to keep at least **400 MB free** so app updates install smoothly.
+- Bike Studio monitors free space automatically in **Bike Status** and alerts you in the top bar if space runs low. Tap the Storage card in **Bike Status** to jump straight to Android's Storage settings and clear downloads or unused apps.
+
+---
+
+## Restore Peloton Home (Anytime)
+
+Nothing in Bike Studio roots your tablet or deletes Peloton's software. You can switch back to the original Peloton Home screen anytime:
+
+- **Right on the bike (no computer needed):** Open **Bike Status** in the top bar and scroll to **Restore Original Peloton Home (2 Steps)**. Step 1 opens Peloton's App Info screen where you tap **Enable**; Step 2 opens Android's Home picker where you pick **Peloton → Always**.
+- **From a computer (1 command, Bash + cloned repo):**
   ```bash
   ./scripts/bikestudio-ctl restore
   ```
+  This re-enables Peloton's packages, turns Netflix's default floating mini-window setting back on (Android 8+, if Netflix is installed), and opens the Home picker on the bike so you can choose **Peloton → Always**.
 
-> **Note on Peloton updates:** Occasionally a Peloton system update can re-enable Peloton's sign-in screen or reset your Home app. Bike Studio checks live status on every resume — if anything changes, the top **Bike Status** pill immediately turns yellow/red (**Review setup** / **Finish setup**) and tells you what changed.
+**What stays vs. what changes:**
+- Restoring brings back Peloton's Home screen and sign-in flow. (If you restored right on the bike and previously turned off Netflix's floating mini-window, you can turn it back on in Android's Netflix App Info → Picture-in-Picture or by running `./scripts/bikestudio-ctl netflix-pip on`.)
+- Restoring **keeps your installed third-party apps, accounts, and app data**. If you plan to sell or give away the bike, sign out of your apps or perform a factory reset first.
 
 ---
 
-## Building from Source
+<details>
+<summary>Technical Details (Hardware Compatibility, Protocols, Security, and Building from Source)</summary>
 
-Requires JDK 17 and the Android SDK (`compileSdk 34`, `minSdk 24`). Pure Kotlin + native Android Views — no analytics, no third-party SDKs, ~2.5 MB APK (uses `INTERNET` and `REQUEST_INSTALL_PACKAGES` strictly for GitHub Release checks and user-approved APK updates).
+### Compatibility & Tested Hardware
+
+- **Verified on hardware:** Peloton **Bike+** (`PLTN-TTR01`, 23.8" 1080p, Android 9-11).
+- **Supported by build (`minSdk 24` / Android 7.0+):** Peloton **Bike Gen 2** (`PLTN-RB1V1`, 21.5" 1080p), **Bike Gen 3** (`PLTN-RB1VQ`, 21.5" 1080p), and newer **Bike+** tablets (`g700` / Android 13). All Peloton Bike and Bike+ tablets share a 1920×1080 landscape layout, so the UI scales across both screen sizes. Other Android 7+ landscape bike tablets are supported by build, though non-16:9 aspect ratios are untested.
+- **Companion app minimum Android versions:** **Grupetto** requires Android 5+ (`minSdk 21`), **OpenPelo** supports Android 7+, **AfferFree** requires Android 8+ (`minSdk 26`), **Obtainium** requires Android 8+ (`minSdk 26`), and **OpenRide** requires Android 10+ (`minSdk 29`).
+- **Have a Gen 2, Gen 3, Android 7-8, or Android 13 tablet?** If you try Bike Studio on one of those models, please [open a quick GitHub Issue](https://github.com/jimbasilio/bike-studio/issues) with your tablet model and Android version (shown by `./scripts/bikestudio-ctl doctor`) so we can expand the verified hardware list.
+
+### Broadcast Protocols & Sensor Architecture
+
+- **Grupetto** supports Bluetooth FTMS, ANT+, and DirCon broadcast for Zwift, Garmin, Wahoo, and compatible smartwatches.
+- **AfferFree** provides an open-source USB bike sensor driver for newer firmware or multi-app sensor sharing on Android 8+.
+- Bike Studio's read-only Setup Check and `./scripts/bikestudio-ctl doctor` inspect `/data` free space, default `HOME` activity, Peloton package state, and installed companion apps without modifying device state.
+
+### Security, Signing & Permissions
+
+- Pure Kotlin + native Android Views with no analytics, no telemetry, and no third-party SDKs (~2.5 MB APK).
+- Uses `INTERNET` and `REQUEST_INSTALL_PACKAGES` strictly for official GitHub Release checks and user-approved APK updates.
+- Verifies APK signing certificates before installing updates so a tampered or mismatched package cannot overwrite an installed app.
+
+### Building from Source
+
+Requires JDK 17 and the Android SDK (`compileSdk 34`, `minSdk 24`):
 
 ```bash
-./gradlew :app:testDebugUnitTest :app:assembleDebug
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
+
+</details>
+
+---
 
 ## Disclaimer
 
@@ -189,4 +325,4 @@ This software is provided **as-is, without warranty, and at your own risk** (see
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
