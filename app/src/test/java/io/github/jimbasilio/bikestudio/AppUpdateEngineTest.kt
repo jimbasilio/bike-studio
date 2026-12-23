@@ -6,6 +6,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.sign
+import kotlin.random.Random
 
 class AppUpdateEngineTest {
 
@@ -18,6 +20,140 @@ class AppUpdateEngineTest {
         assertTrue(AppUpdateEngine.compareVersions("v2.1.0-beta.1", "2.0.0") > 0)
         assertNull(AppUpdateEngine.parseVersionParts("issue100-test-2"))
         assertEquals(0, AppUpdateEngine.compareVersions("issue100-test-2", "1.4.0-real"))
+    }
+
+    @Test
+    fun versionComparisonOrdersPrereleasesBelowStableWhileIgnoringBuildFlavors() {
+        // Real-world OpenRide case: installed 1.6.0-rc4-real must upgrade to stable v1.6.0
+        assertTrue(AppUpdateEngine.compareVersions("v1.6.0", "1.6.0-rc4-real") > 0)
+        assertTrue(AppUpdateEngine.compareVersions("1.6.0-rc4-real", "v1.6.0") < 0)
+        assertEquals(0, AppUpdateEngine.compareVersions("v1.6.0-rc.4", "1.6.0-rc4-real"))
+        assertEquals(0, AppUpdateEngine.compareVersions("1.6.0-rc.4-real", "1.6.0-rc4-real"))
+        assertEquals(0, AppUpdateEngine.compareVersions("v1.6.0-RC.4", "1.6.0-rc4"))
+        assertTrue(AppUpdateEngine.compareVersions("v1.6.0-rc.10", "v1.6.0-rc.2") > 0)
+        assertTrue(AppUpdateEngine.compareVersions("v1.6.0-rc.1", "v1.6.0-rc") > 0)
+        assertTrue(AppUpdateEngine.compareVersions("v1.6.0-rc.4", "v1.5.0-rc1") > 0)
+        assertTrue(AppUpdateEngine.compareVersions("1.6.0-rc4-real", "1.5.1") > 0)
+
+        // Bike Studio beta and local dev builds upgrade to matching stable release
+        assertTrue(AppUpdateEngine.compareVersions("v0.11.1", "0.11.1-beta.1") > 0)
+        assertTrue(AppUpdateEngine.compareVersions("0.11.1-beta.2", "0.11.1-beta.1") > 0)
+        assertTrue(AppUpdateEngine.compareVersions("0.11.1-beta.1", "v0.11.0") > 0)
+        assertTrue(AppUpdateEngine.compareVersions("v0.11.0", "0.11.0-dev.1daae6a") > 0)
+        assertEquals(0, AppUpdateEngine.compareVersions("0.11.0-dev.aaa", "0.11.0-dev.bbb"))
+
+        // Pre-release rank chain
+        val chain = listOf(
+            "1.0.0-dev.1",
+            "1.0.0-alpha.1",
+            "1.0.0-beta.1",
+            "1.0.0-pre.1",
+            "1.0.0-rc.1",
+            "1.0.0",
+        )
+        for (i in 0 until chain.lastIndex) {
+            assertTrue("${chain[i]} < ${chain[i + 1]}", AppUpdateEngine.compareVersions(chain[i], chain[i + 1]) < 0)
+        }
+        assertEquals(0, AppUpdateEngine.compareVersions("1.0.0-pre.1", "1.0.0-preview.1"))
+
+        // Build-flavor and metadata suffixes stay equal to stable release
+        assertEquals(0, AppUpdateEngine.compareVersions("v0.3.3", "0.3.3-usb-debug"))
+        assertEquals(0, AppUpdateEngine.compareVersions("v0.3.3", "0.3.3-test-key"))
+        assertEquals(0, AppUpdateEngine.compareVersions("v0.3.3", "0.3.3-signed"))
+        assertEquals(0, AppUpdateEngine.compareVersions("v0.3.3", "0.3.3-release"))
+        assertEquals(0, AppUpdateEngine.compareVersions("1.0.0+20261223", "1.0.0"))
+        assertEquals(0, AppUpdateEngine.compareVersions("1.6.0-rc.04", "1.6.0-rc.4"))
+
+        // Huge timestamps or integer overflow in numeric tokens never crash
+        assertTrue(AppUpdateEngine.compareVersions("1.0.0", "1.0.0-dev.20261223143000") > 0)
+        assertTrue(AppUpdateEngine.compareVersions("1.0.0-rc.20261223143001", "1.0.0-rc.20261223143000") > 0)
+        assertNull(AppUpdateEngine.parseVersionParts("v999999999999.0.0"))
+    }
+
+    @Test
+    fun versionComparatorIsAntisymmetricTransitiveAndDeterministic() {
+        val versions = listOf(
+            "0.0.85",
+            "v0.11.0-dev.1daae6a",
+            "0.11.0",
+            "0.11.1-alpha.1",
+            "0.11.1-beta.1",
+            "0.11.1-beta.2",
+            "0.11.1-beta.10",
+            "0.11.1-pre.1",
+            "0.11.1-preview.1",
+            "0.11.1-rc",
+            "0.11.1-rc.1",
+            "0.11.1",
+            "1.4.0-real",
+            "v1.4.0",
+            "1.6",
+            "1.6.0-rc.2",
+            "1.6.0-rc4-real",
+            "v1.6.0-rc.4",
+            "1.6.0-rc.10",
+            "1.6.0-real",
+            "v1.6.0",
+            "1.6.0+build.9",
+        )
+        val parsed = versions.map { AppUpdateEngine.parseVersion(it)!! }
+        for (a in parsed) {
+            assertEquals(0, AppUpdateEngine.compareParsed(a, a))
+            for (b in parsed) {
+                val ab = AppUpdateEngine.compareParsed(a, b).sign
+                val ba = AppUpdateEngine.compareParsed(b, a).sign
+                assertEquals(-ab, ba)
+                for (c in parsed) {
+                    val bc = AppUpdateEngine.compareParsed(b, c).sign
+                    val ac = AppUpdateEngine.compareParsed(a, c).sign
+                    if (ab >= 0 && bc >= 0) assertTrue(ac >= 0)
+                    if (ab > 0 && bc >= 0) assertTrue(ac > 0)
+                    if (ab >= 0 && bc > 0) assertTrue(ac > 0)
+                }
+            }
+        }
+
+        val canonical = parsed.sortedWith(AppUpdateEngine::compareParsed)
+        val rng = Random(42)
+        repeat(10) {
+            assertEquals(canonical, parsed.shuffled(rng).sortedWith(AppUpdateEngine::compareParsed))
+        }
+    }
+
+    @Test
+    fun evaluateAppOffersStableUpdateOverInstalledRcBuild() {
+        val openRide = AppUpdateEngine.defaultTrackedApps.first { it.packageName == AppCatalog.PKG_OPENRIDE }
+        val releases = listOf(
+            ReleaseInfo(
+                tagName = "v1.6.0",
+                title = "OpenRide 1.6.0",
+                publishedDate = "2026-12-23",
+                body = "- Seven-zone power gauge",
+                prerelease = false,
+                apkName = "openride-real-13.apk",
+                apkDownloadUrl = "https://github.com/digitalducktape/openride/releases/download/v1.6.0/openride-real-13.apk",
+                apkSizeBytes = 102955694,
+            ),
+            ReleaseInfo(
+                tagName = "v1.5.0",
+                title = "OpenRide 1.5.0",
+                publishedDate = "2026-12-20",
+                body = "- Older release",
+                prerelease = false,
+                apkName = "openride-real-12.apk",
+                apkDownloadUrl = "https://github.com/digitalducktape/openride/releases/download/v1.5.0/openride-real-12.apk",
+                apkSizeBytes = 102509726,
+            ),
+        )
+
+        val rcStatus = AppUpdateEngine.evaluateApp(openRide, "1.6.0-rc4-real", 12L, releases)
+        assertTrue(rcStatus.hasUpdate)
+        assertEquals("v1.6.0", rcStatus.latestRelease?.tagName)
+        assertEquals(listOf("v1.6.0"), rcStatus.newerReleases.map { it.tagName })
+
+        val stableStatus = AppUpdateEngine.evaluateApp(openRide, "1.6.0-real", 13L, releases)
+        assertFalse(stableStatus.hasUpdate)
+        assertTrue(stableStatus.newerReleases.isEmpty())
     }
 
     @Test

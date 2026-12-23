@@ -135,6 +135,14 @@ class StudioActivity : Activity() {
             refreshState()
             refreshCachedUpdates()
             prefs.markLaunchHealthy()
+            if (!SelfUpdateReceiver.isFreshPendingSelfUpdate(
+                    prefs.pendingSelfUpdateNonce,
+                    prefs.pendingSelfUpdateTimestampMs,
+                    System.currentTimeMillis(),
+                )
+            ) {
+                UpdateApkProvider.cleanupStagedSelfUpdates(this)
+            }
             handleSelfInstallIntent(intent, fromColdStart = true)
         } catch (ex: Exception) {
             renderSafeMode(ex.message)
@@ -220,6 +228,14 @@ class StudioActivity : Activity() {
             }
             registerReceiver(packageReceiver, filter)
             pkgReceiverRegistered = true
+        }
+        SelfUpdateReceiver.cancelUpdateNotification(this)
+        if (apkInstaller.clearSelfUpdateHandoffOnResume()) {
+            UpdateApkProvider.cleanupStagedSelfUpdates(this)
+        }
+        prefs.consumeCompletedSelfUpdateVersion()?.let { updatedVer ->
+            UpdateApkProvider.cleanupStagedSelfUpdates(this)
+            Toast.makeText(this, SelfUpdateReceiver.formatNotificationTitle(updatedVer), Toast.LENGTH_LONG).show()
         }
         refreshState()
         updateHeadphones()
