@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- GitHub's download servers use Let's Encrypt, whose ISRG Root X1 certificate is missing from
+         Android 7.0. Trust it for those servers only, so app downloads work there too. -->
+    <domain-config>
+        <domain includeSubdomains="true">githubusercontent.com</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/isrg_root_x1" />
+        </trust-anchors>
+    </domain-config>
+</network-security-config>

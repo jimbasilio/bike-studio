@@ -358,7 +358,7 @@ class MusicUi(
                     val working = lookingUp || installer.isBusy()
                     status.text = when {
                         !allowed && Build.VERSION.SDK_INT < Build.VERSION_CODES.O ->
-                            "First, let this tablet install apps: turn on Unknown sources on the next screen, then tap the back arrow at the bottom."
+                            "First, let this tablet install apps: on the next screen, scroll down and turn on Unknown sources. Tap OK, then tap the back arrow at the bottom."
                         !allowed -> "First, let Bike Studio install apps: turn on the switch on the next screen, then tap the back arrow at the bottom."
                         lookingUp -> "Finding the latest version…"
                         progress is InstallProgress.Downloading ->
@@ -389,13 +389,16 @@ class MusicUi(
     private fun showOpenApp(app: InstalledApp) {
         sheet?.dismiss()
         sheetRefresh = null
+        val justInstalled = prefs.musicSetupTarget == app.packageName
         prefs.musicSetupTarget = null
         val metrolist = app.packageName == MusicSetup.PKG_METROLIST
+        // A new Metrolist looks ready until it's opened once, so also go by having just installed it.
+        val needsWelcome = metrolist && (justInstalled || !isReady(app.packageName))
         sheet = StudioDialogs.createModal(activity, "${app.label} is installed",
             "Now play your first song.", 0.52f, compact = true) { dialog, body ->
             body.addSteps(listOfNotNull(
                 when {
-                    metrolist && !isReady(app.packageName) -> "Tap Begin setup and go through every step. OpenRide can't find Metrolist until you finish."
+                    needsWelcome -> "Tap Begin setup and go through every step. OpenRide can't find Metrolist until you finish."
                     metrolist -> null
                     else -> "Sign in with your ${app.label} account."
                 },

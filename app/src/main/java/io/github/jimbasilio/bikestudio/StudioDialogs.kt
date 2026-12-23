@@ -1644,7 +1644,7 @@ object StudioDialogs {
                 "Tap Grant beside External storage access, then Allow. Tap Finish.",
                 "Choose Anonymous to log in. If you see an error, tap Anonymous again.",
                 when {
-                    appName != null -> "On the $appName page, tap Install, wait, then tap Install again when Android asks. If you don't see that page, search for $appName."
+                    appName != null -> "On the $appName page, tap Install, wait, then tap Install again when Android asks. If Aurora shows its front page instead, press Home and choose $appName again."
                     forMusic -> "Search for your music app. Tap Install, wait, then tap Install again when Android asks."
                     else -> "Search for the app you want. Tap Install, wait, then tap Install again when Android asks."
                 },

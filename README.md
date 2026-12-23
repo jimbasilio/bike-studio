@@ -259,7 +259,7 @@ Aurora Store is where you get apps like Spotify. Its first launch asks a few que
 1. Tap **Next**. Beside **Installer permission**, tap **Grant**, turn on the switch, then tap the back arrow at the bottom. Android's warning about unknown apps is normal.
 2. Beside **External storage access**, tap **Grant**, then **Allow**. Background downloads are optional. Tap **Finish**.
 3. Under **Log in using**, choose **Anonymous**. Free apps work without your Google account. If you see an error, tap **Anonymous** again; it can take a few tries.
-4. If you picked Spotify or Apple Music in Bike Studio, Aurora opens its page. Otherwise, search for your app; for Spotify, pick **Spotify: Music and Podcasts**. Tap **Install**. Wait for the download, then tap **Install** again when Android asks.
+4. If you picked Spotify or Apple Music in Bike Studio, press **Home** and pick it again; this time Aurora opens its page. Otherwise, search for your app; for Spotify, pick **Spotify: Music and Podcasts**. Tap **Install**. Wait for the download, then tap **Install** again when Android asks.
 5. Press **Home**, open your app and sign in with your own account for that service. Music apps are under **Music**; everything else is in **All Apps**. Aurora may still say **Install** even though it worked.
 
 Some apps need Google Play Services and may not run on a Peloton tablet.

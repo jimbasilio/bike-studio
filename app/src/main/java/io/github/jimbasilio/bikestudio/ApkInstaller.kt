@@ -17,11 +17,13 @@ import android.provider.Settings
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.Executors
+import javax.net.ssl.SSLException
 
 sealed class InstallProgress {
     object Idle : InstallProgress()
@@ -250,7 +252,7 @@ class ApkInstaller(
                     InstallProgress.Failed(
                         packageName = next.app.packageName,
                         displayName = next.app.displayName,
-                        message = ex.message ?: "Download or install setup failed.",
+                        message = describeDownloadFailure(ex),
                         packageSnapshot = readPackageSnapshot(next.app.packageName),
                     ),
                 )
@@ -645,6 +647,15 @@ class ApkInstaller(
     }
 
     companion object {
+        /** Network and storage errors carry technical text, so put those in the rider's words. */
+        fun describeDownloadFailure(ex: Exception): String = when {
+            ex is SSLException -> "Couldn't connect securely. Check the tablet's date and time, then try again."
+            ex is IOException && ex.message.orEmpty().contains("ENOSPC") ->
+                "There isn't enough free storage. Remove an app you don't use, then try again."
+            ex is IOException -> "The download stopped. Check Wi-Fi and try again."
+            else -> ex.message ?: "Download or install setup failed."
+        }
+
         const val ACTION_INSTALL_RESULT = "io.github.jimbasilio.bikestudio.ACTION_INSTALL_RESULT"
         const val EXTRA_SELF_INSTALL_RESULT = "self_install_result"
         const val EXTRA_SELF_UPDATE_NONCE = "self_update_nonce"

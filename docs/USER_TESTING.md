@@ -203,7 +203,8 @@ Record real device coverage for every release — **never infer a pass** for unt
 - With a track showing, make the header crowded (updates available, long Bluetooth headphone name, or larger system font). Verify the Music pill shrinks and the date and clock stay fully visible.
 - Pause music, launch Netflix, start a show, and return Home. Verify the music title remains if its session is still active, and Netflix never appears.
 - Start music from Home, open OpenRide and verify its MiniPlayer shows the same song. Pause it there, return Home, and verify the pill shows it paused. Revoke Bike Studio notification access and verify the Music pill still opens the chosen app.
-- Repeat the permission and layout checks on Android 7 and Android 10 when both models are available.
+- Repeat the permission, layout and Metrolist install checks on Android 7 and Android 10. Android 7.0 doesn't recognize GitHub's download servers by itself, so also install or update one app from **Updates** there. An emulator works if no bike is available; raise its app memory limit (`dalvik.vm.heapgrowthlimit`) to a tablet's value first, or Metrolist runs out of memory.
+- On a bike where Aurora Store has never been opened, pick Spotify. After Aurora's welcome screens it shows its front page; verify pressing Home and picking Spotify again opens Spotify's page.
 
 ## Appendix A — Static Copy & Hygiene Check (Pre-Release)
 
