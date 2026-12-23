@@ -10,6 +10,7 @@ import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
+import java.util.Locale
 
 data class TrackedApp(
     val packageName: String,
@@ -127,30 +128,129 @@ object AppUpdateEngine {
         }
     }
 
+    internal data class Prerelease(val rank: Int, val identifiers: List<String>)
+
+    internal data class ParsedVersion(val core: List<Int>, val prerelease: Prerelease?)
+
+    private val PRERELEASE_QUALIFIERS: Map<String, Int> = mapOf(
+        "dev" to 0,
+        "nightly" to 0,
+        "snapshot" to 0,
+        "canary" to 0,
+        "alpha" to 1,
+        "beta" to 2,
+        "pre" to 3,
+        "preview" to 3,
+        "rc" to 4,
+    )
+
+    private val BUILD_FLAVORS: Set<String> = setOf(
+        "real",
+        "mock",
+        "usb",
+        "signed",
+        "release",
+        "debug",
+    )
+
+    private val MULTI_TOKEN_FLAVORS = Regex("""(?:^|[-.])test-key(?=$|[-.])""")
+    private val CORE_VERSION_REGEX = Regex("""^(\d+(?:\.\d+)*)""")
+    private val QUALIFIER_NUMBER_REGEX = Regex("""^([a-z]+)(\d+)$""")
+
     /**
      * Parses a semantic-ish version string (e.g. "v0.0.70", "1.4.0-real", "2.0.0")
      * into numeric segments. Returns null if no leading numeric version exists.
      */
     fun parseVersionParts(raw: String?): List<Int>? {
         if (raw.isNullOrBlank()) return null
-        val cleaned = raw.trim().removePrefix("v").removePrefix("V")
-        val match = Regex("^(\\d+(?:\\.\\d+)*)").find(cleaned) ?: return null
-        return match.groupValues[1].split(".").mapNotNull { it.toIntOrNull() }
+        val cleaned = raw.trim().removePrefix("v").removePrefix("V").substringBefore('+')
+        val match = CORE_VERSION_REGEX.find(cleaned) ?: return null
+        val parts = match.groupValues[1].split(".").map { it.toIntOrNull() ?: return null }
+        return parts.takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * Parses [raw] into a canonical [ParsedVersion] with a strict total order:
+     * normalized core numeric segments plus an optional SemVer pre-release qualifier.
+     * Build-flavor suffixes (`-real`, `-usb`, `-signed`, `-release`, `-debug`, `-test-key`)
+     * and unrecognized suffixes are ignored so flavor builds compare equal to their base release.
+     */
+    internal fun parseVersion(raw: String?): ParsedVersion? {
+        if (raw.isNullOrBlank()) return null
+        val cleaned = raw.trim().removePrefix("v").removePrefix("V").substringBefore('+')
+        val match = CORE_VERSION_REGEX.find(cleaned) ?: return null
+        val core = match.groupValues[1]
+            .split(".")
+            .map { it.toIntOrNull() ?: return null }
+            .dropLastWhile { it == 0 }
+
+        val suffix = MULTI_TOKEN_FLAVORS.replace(
+            cleaned.substring(match.value.length).lowercase(Locale.ROOT),
+            "",
+        )
+        val tokens = suffix.split('-', '.').filter { it.isNotEmpty() && it !in BUILD_FLAVORS }
+        val first = tokens.firstOrNull() ?: return ParsedVersion(core, null)
+
+        val qualMatch = QUALIFIER_NUMBER_REGEX.matchEntire(first)
+        val word = qualMatch?.groupValues?.get(1) ?: first
+        val rank = PRERELEASE_QUALIFIERS[word] ?: return ParsedVersion(core, null)
+        val identifiers = if (rank == 0) {
+            // Dev/nightly/snapshot/canary builds carry arbitrary hashes or timestamps; treat them as equal.
+            emptyList()
+        } else {
+            listOfNotNull(qualMatch?.groupValues?.get(2)) + tokens.drop(1)
+        }
+        return ParsedVersion(core, Prerelease(rank, identifiers))
+    }
+
+    private fun compareIdentifier(a: String, b: String): Int {
+        val aNumeric = a.isNotEmpty() && a.all(Char::isDigit)
+        val bNumeric = b.isNotEmpty() && b.all(Char::isDigit)
+        return when {
+            aNumeric && bNumeric -> {
+                val ax = a.trimStart('0')
+                val bx = b.trimStart('0')
+                if (ax.length != bx.length) ax.length.compareTo(bx.length) else ax.compareTo(bx)
+            }
+            aNumeric -> -1
+            bNumeric -> 1
+            else -> a.compareTo(b)
+        }
+    }
+
+    internal fun compareParsed(a: ParsedVersion, b: ParsedVersion): Int {
+        val maxLen = maxOf(a.core.size, b.core.size)
+        for (i in 0 until maxLen) {
+            val av = a.core.getOrElse(i) { 0 }
+            val bv = b.core.getOrElse(i) { 0 }
+            if (av != bv) return av.compareTo(bv)
+        }
+        val pa = a.prerelease
+        val pb = b.prerelease
+        if (pa == null || pb == null) {
+            return when {
+                pa == pb -> 0
+                pa == null -> 1
+                else -> -1
+            }
+        }
+        if (pa.rank != pb.rank) return pa.rank.compareTo(pb.rank)
+        val minIds = minOf(pa.identifiers.size, pb.identifiers.size)
+        for (i in 0 until minIds) {
+            val cmp = compareIdentifier(pa.identifiers[i], pb.identifiers[i])
+            if (cmp != 0) return cmp
+        }
+        return pa.identifiers.size.compareTo(pb.identifiers.size)
     }
 
     /**
      * Returns > 0 if [candidate] is newer than [installed], 0 if equal/uncomparable, < 0 if older.
+     * Pre-release qualifiers (such as `-rc4`, `-beta.1`, `-dev.*`) rank below the matching stable release.
      */
     fun compareVersions(candidate: String?, installed: String?): Int {
-        val a = parseVersionParts(candidate) ?: return 0
-        val b = parseVersionParts(installed) ?: return 0
-        val maxLen = maxOf(a.size, b.size)
-        for (i in 0 until maxLen) {
-            val av = a.getOrElse(i) { 0 }
-            val bv = b.getOrElse(i) { 0 }
-            if (av != bv) return av.compareTo(bv)
-        }
-        return 0
+        val a = parseVersion(candidate) ?: return 0
+        val b = parseVersion(installed) ?: return 0
+        return compareParsed(a, b)
     }
 
     fun parseReleasesJson(
@@ -248,11 +348,23 @@ object AppUpdateEngine {
         releases: List<ReleaseInfo>,
         isInstalled: Boolean = true,
     ): AppUpdateStatus {
-        val installable = releases.filter { it.apkDownloadUrl != null && parseVersionParts(it.tagName) != null }
-        val sorted = installable.sortedWith { a, b -> compareVersions(b.tagName, a.tagName) }
-        val latest = sorted.firstOrNull()
-        val newer = if (isInstalled) {
-            sorted.filter { compareVersions(it.tagName, installedVersion) > 0 }
+        val installable = releases.mapNotNull { release ->
+            if (release.apkDownloadUrl == null) return@mapNotNull null
+            val parsed = parseVersion(release.tagName) ?: return@mapNotNull null
+            release to parsed
+        }
+        val sorted = installable.sortedWith(
+            Comparator { a, b ->
+                val cmp = compareParsed(b.second, a.second)
+                if (cmp != 0) cmp else b.first.publishedDate.compareTo(a.first.publishedDate)
+            },
+        )
+        val latest = sorted.firstOrNull()?.first
+        val installedParsed = if (isInstalled) parseVersion(installedVersion) else null
+        val newer = if (isInstalled && installedParsed != null) {
+            sorted.mapNotNull { (release, parsed) ->
+                if (compareParsed(parsed, installedParsed) > 0) release else null
+            }
         } else {
             emptyList()
         }
