@@ -192,6 +192,19 @@ Record real device coverage for every release — **never infer a pass** for unt
 
 ---
 
+## Home Music
+
+- **First-time setup:** clear Bike Studio's data and turn notification access off for Bike Studio and OpenRide. Tap Music, choose an app, start a song, and press Home. Verify the setup offer appears once, lists both apps, and updates after one visit to the settings list. Choose **Not now** on a second run and verify it doesn't reappear by itself, while **⋯** still offers it.
+- With no music app installed, verify Music asks **What do you use for music?** With Aurora Store installed, pick Spotify, go Home, then pick Apple Music. Verify each shows the short Aurora steps, then opens to **that** app's page. Install one and return Home; verify Bike Studio offers to open it. The same steps also show once from **+ Get Apps**.
+- On a bike where Aurora Store has never been opened, follow only the on-screen steps and verify a new rider can install a music app, sign in, and start it from Music. Check the steps still match Aurora's current screens.
+- **YouTube Music rider:** on a bike without Metrolist, tap **Music → YouTube Music** and follow only the screens. Verify Metrolist installs, the rider finishes all 6 welcome steps, and each return Home shows the next step until a song plays. Stop partway through the welcome steps once and verify **Finish setting up Metrolist** appears. Also cancel Android's install prompt, try with Wi-Fi off, and close the screen mid-download; verify each can be retried. Repeat once following only `AGENTS.md`.
+- Start a song in Metrolist, Spotify, or SiriusXM and return Home. Verify title, artwork, pause/resume, next/previous where supported, and the Open app action.
+- Verify the header positions stay stable when a long song title changes to a short title. Controls are at least 56 dp, and Next is omitted when space is tight.
+- With a track showing, make the header crowded (updates available, long Bluetooth headphone name, or larger system font). Verify the Music pill shrinks and the date and clock stay fully visible.
+- Pause music, launch Netflix, start a show, and return Home. Verify the music title remains if its session is still active, and Netflix never appears.
+- Start music from Home, open OpenRide and verify its MiniPlayer shows the same song. Pause it there, return Home, and verify the pill shows it paused. Revoke Bike Studio notification access and verify the Music pill still opens the chosen app.
+- Repeat the permission and layout checks on Android 7 and Android 10 when both models are available.
+
 ## Appendix A — Static Copy & Hygiene Check (Pre-Release)
 
 Verify no rider-facing UI string leaks developer jargon (`adb`, `pm `, `HTTP`, `API`, `GitHub`, `APK`, `changelog`, `Plugin UI`) outside intentional collapsed **Show computer instructions** disclosures or internal constants, and that Home surfaces do not use `"App info"` or `"primary app"`:

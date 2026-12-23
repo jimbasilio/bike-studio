@@ -98,6 +98,28 @@ data class HomeConfig(
 class StudioPreferences(context: Context) {
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    var preferredMusicPackage: String?
+        get() = prefs.getString("preferred_music_package", null)
+        set(value) = prefs.edit().putString("preferred_music_package", value).apply()
+
+    /** Set after the first music app choice; the setup offer then shows once, on the next return Home. */
+    var musicSetupOffer: String?
+        get() = prefs.getString("music_setup_offer", null)
+        set(value) = prefs.edit().putString("music_setup_offer", value).apply()
+
+    /** The music app a rider set out to install, kept until they open it so Home can pick up from there. */
+    var musicSetupTarget: String?
+        get() = prefs.getString("music_setup_target", null)
+        set(value) = prefs.edit().putString("music_setup_target", value).apply()
+
+    var auroraGuideShown: Boolean
+        get() = prefs.getBoolean("aurora_guide_shown", false)
+        set(value) = prefs.edit().putBoolean("aurora_guide_shown", value).apply()
+
+    var lastMusicSource: String?
+        get() = prefs.getString("last_music_source", null)
+        set(value) = prefs.edit().putString("last_music_source", value).apply()
+
     var preferredOpenRide: OpenRideVariant
         get() = OpenRideVariant.fromId(prefs.getString(KEY_PREFERRED_OPENRIDE, null))
         set(value) = prefs.edit().putString(KEY_PREFERRED_OPENRIDE, value.id).apply()

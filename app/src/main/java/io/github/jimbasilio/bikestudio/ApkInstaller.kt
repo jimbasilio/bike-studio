@@ -238,6 +238,7 @@ class ApkInstaller(
                 }
                 activeFile = apkFile
                 emit(InstallProgress.Staging(next.app.packageName, next.app.displayName, versionLabel))
+                verifyChecksum(apkFile, release.apkSha256, next.app.displayName)
                 verifyDownloadedApk(apkFile, next.app.packageName, next.app.displayName)
                 commitPackageSession(apkFile, next.app.packageName, versionLabel)
             } catch (ex: Exception) {
@@ -475,6 +476,23 @@ class ApkInstaller(
             throw SecurityException(
                 "Security check failed — installed $displayName was signed differently than this official release.",
             )
+        }
+    }
+
+    private fun verifyChecksum(apkFile: File, expectedSha256: String?, displayName: String) {
+        if (expectedSha256 == null) return
+        val digest = MessageDigest.getInstance("SHA-256")
+        apkFile.inputStream().use { input ->
+            val buffer = ByteArray(32 * 1024)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                digest.update(buffer, 0, n)
+            }
+        }
+        val actual = digest.digest().joinToString("") { "%02x".format(it) }
+        if (actual != expectedSha256) {
+            throw SecurityException("The $displayName download was damaged or incomplete. Please try again.")
         }
     }
 

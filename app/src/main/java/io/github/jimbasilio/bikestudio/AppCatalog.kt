@@ -39,6 +39,7 @@ data class InstalledApp(
 
 object AppCatalog {
     const val PKG_OPENRIDE = "dev.digitalducktape.openride.real"
+    const val PKG_AURORA = "com.aurora.store"
     const val PKG_OPENRIDE_BETA = "dev.digitalducktape.openride.beta"
     const val PKG_GRUPETTO = "com.spop.poverlay"
     const val PKG_GRUPETTO_BETA = "com.spop.poverlay.beta"

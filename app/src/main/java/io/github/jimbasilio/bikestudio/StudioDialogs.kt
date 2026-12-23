@@ -46,11 +46,12 @@ object StudioDialogs {
             true
         }
 
-    private fun createModal(
+    internal fun createModal(
         activity: Activity,
         title: String,
         subtitle: String? = null,
         widthFraction: Float = 0.78f,
+        compact: Boolean = false,
         contentBuilder: (Dialog, LinearLayout) -> Unit,
     ): Dialog {
         val dialog = Dialog(activity)
@@ -85,18 +86,26 @@ object StudioDialogs {
         }
         header.addView(titleCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
-        val closeBtn = StudioTheme.label(activity, "Done", 18f, StudioTheme.INK, bold = true).apply {
+        val closeBtn = StudioTheme.label(activity, if (compact) "Close" else "Done", 18f,
+            if (compact) StudioTheme.WHITE else StudioTheme.INK, bold = true).apply {
             gravity = Gravity.CENTER
-            background = StudioTheme.surface(activity, StudioTheme.YELLOW, StudioTheme.YELLOW, StudioTheme.YELLOW, 16)
+            background = if (compact) StudioTheme.surface(activity, StudioTheme.TOOL_TOP, StudioTheme.TOOL_BOT, StudioTheme.TOOL_STROKE, 16)
+            else StudioTheme.surface(activity, StudioTheme.YELLOW, StudioTheme.YELLOW, StudioTheme.YELLOW, 16)
             setPadding(StudioTheme.dp(activity, 24), 0, StudioTheme.dp(activity, 24), 0)
         }
         StudioTheme.bindTouch(activity, closeBtn, 16) { dialog.dismiss() }
         header.addView(closeBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(activity, 52)))
         root.addView(header)
 
-        val scroll = ScrollView(activity).apply {
-            isVerticalScrollBarEnabled = true
-        }
+        val scroll = object : ScrollView(activity) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val headerAndPadding = StudioTheme.dp(activity, if (subtitle == null) 112 else 130)
+                val maxBodyHeight = (activity.resources.displayMetrics.heightPixels * 0.8f).toInt() - headerAndPadding
+                val height = if (compact) View.MeasureSpec.makeMeasureSpec(maxBodyHeight.coerceAtLeast(0), View.MeasureSpec.AT_MOST)
+                else heightMeasureSpec
+                super.onMeasure(widthMeasureSpec, height)
+            }
+        }.apply { isVerticalScrollBarEnabled = true }
         val body = StudioTheme.column(activity).apply {
             setPadding(0, StudioTheme.dp(activity, 20), 0, StudioTheme.dp(activity, 8))
         }
@@ -104,7 +113,8 @@ object StudioDialogs {
         scroll.addView(body)
         root.addView(
             scroll,
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f),
+            if (compact) LinearLayout.LayoutParams(-1, -2)
+            else LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f),
         )
 
         dialog.setContentView(root)
@@ -113,7 +123,7 @@ object StudioDialogs {
             val dm = activity.resources.displayMetrics
             setLayout(
                 (dm.widthPixels * widthFraction).toInt(),
-                (dm.heightPixels * 0.80f).toInt(),
+                if (compact) WindowManager.LayoutParams.WRAP_CONTENT else (dm.heightPixels * 0.80f).toInt(),
             )
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             setDimAmount(0.68f)
@@ -1615,6 +1625,60 @@ object StudioDialogs {
      * Compact, plain-English Get Apps sheet used when either 2+ app stores are installed
      * (lets the rider pick by which apps live where) or 0 stores are installed (calm guidance).
      */
+    /** Plain steps for a rider's first trip into Aurora Store, whose own setup is easy to get lost in. */
+    /** @param appName the music app Aurora will open to, or null when the rider will search for one. */
+    fun showAuroraGuide(activity: Activity, forMusic: Boolean, appName: String? = null, onOpen: () -> Unit): Dialog =
+        createModal(
+            activity,
+            when {
+                appName != null -> "Get $appName"
+                forMusic -> "Get a music app"
+                else -> "Get apps from Aurora Store"
+            },
+            "Aurora Store is where you get everyday apps on this bike.",
+            0.56f,
+            compact = true,
+        ) { dialog, body ->
+            val steps = listOf(
+                "First time only: tap Next, then Grant beside Installer permission. Turn on the switch, then tap the back arrow at the bottom. Android's warning is normal.",
+                "Tap Grant beside External storage access, then Allow. Tap Finish.",
+                "Choose Anonymous to log in. If you see an error, tap Anonymous again.",
+                when {
+                    appName != null -> "On the $appName page, tap Install, wait, then tap Install again when Android asks. If you don't see that page, search for $appName."
+                    forMusic -> "Search for your music app. Tap Install, wait, then tap Install again when Android asks."
+                    else -> "Search for the app you want. Tap Install, wait, then tap Install again when Android asks."
+                },
+                when {
+                    appName != null -> "Press Home. Bike Studio will help you finish. Aurora may still say Install; that's fine."
+                    forMusic -> "Press Home, tap Music, and pick your app to sign in. Aurora may still say Install; that's fine."
+                    else -> "Press Home and find your app in All Apps. Aurora may still say Install; that's fine."
+                },
+            )
+            steps.forEachIndexed { index, step ->
+                val row = StudioTheme.row(activity).apply { gravity = Gravity.TOP }
+                row.addView(
+                    StudioTheme.label(activity, "${index + 1}", 18f, StudioTheme.YELLOW, bold = true),
+                    LinearLayout.LayoutParams(StudioTheme.dp(activity, 30), LinearLayout.LayoutParams.WRAP_CONTENT),
+                )
+                row.addView(
+                    StudioTheme.label(activity, step, 17f, StudioTheme.WHITE),
+                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+                )
+                body.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = StudioTheme.dp(activity, 12) })
+            }
+            val open = StudioTheme.label(activity, "Open Aurora Store", 18f, StudioTheme.INK, bold = true).apply {
+                gravity = Gravity.CENTER
+                background = StudioTheme.surface(activity, StudioTheme.YELLOW, StudioTheme.YELLOW, StudioTheme.YELLOW, 14)
+            }
+            StudioTheme.bindTouch(activity, open, 14) {
+                dialog.dismiss()
+                onOpen()
+            }
+            body.addView(open, LinearLayout.LayoutParams(-1, StudioTheme.dp(activity, 64)).apply {
+                topMargin = StudioTheme.dp(activity, 6)
+            })
+        }
+
     fun showGetAppsSheet(
         activity: Activity,
         stores: List<InstalledApp>,
@@ -1780,7 +1844,7 @@ object StudioDialogs {
             card.addView(
                 StudioTheme.label(
                     activity,
-                    "To install Netflix, Spotify, Prime Video, or YouTube apps, add an app store like Aurora Store (for everyday apps) or Obtainium (for community apps like SmartTube and Metrolist) from your computer. Once installed, tapping Get Apps will open it right here.",
+                    "For Netflix, Spotify, or Prime Video, add Aurora Store from your computer. Once it's installed, tapping Get Apps will open it right here. For YouTube, add SmartTube from your computer. For YouTube Music, tap Music on Home.",
                     15f,
                     StudioTheme.SUBTITLE,
                 ).apply { setPadding(0, StudioTheme.dp(activity, 8), 0, 0) },

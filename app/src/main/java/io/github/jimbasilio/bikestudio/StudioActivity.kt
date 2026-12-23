@@ -53,6 +53,7 @@ class StudioActivity : Activity() {
     private var healthPill: TextView? = null
     private var updatesPill: TextView? = null
     private var headphonesPill: TextView? = null
+    private var musicUi: MusicUi? = null
     private var heroContainer: FrameLayout? = null
     private var shelfContainer: LinearLayout? = null
     private var versionLabel: TextView? = null
@@ -111,6 +112,7 @@ class StudioActivity : Activity() {
                     refreshCachedUpdates()
                 }
                 renderUpdatesUi()
+                musicUi?.installChanged()
             },
             onBatchComplete = {
                 refreshState()
@@ -191,6 +193,16 @@ class StudioActivity : Activity() {
         apkInstaller.handleInstallBroadcast(this, copy)
     }
 
+    override fun onStart() {
+        super.onStart()
+        musicUi?.player?.start()
+    }
+
+    override fun onStop() {
+        musicUi?.player?.stop()
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         flywheel?.setAnimating(true)
@@ -211,12 +223,15 @@ class StudioActivity : Activity() {
         }
         refreshState()
         updateHeadphones()
+        musicUi?.player?.refresh()
         refreshCachedUpdates()
         maybeAutoCheckUpdates()
         renderUpdatesUi()
         if (reopenRestoreOnResume) {
             reopenRestoreOnResume = false
             healthReport?.let { openBikeHealth(it, focusReturnToStock = true) }
+        } else {
+            musicUi?.maybeOfferSetup()
         }
     }
 
@@ -234,6 +249,7 @@ class StudioActivity : Activity() {
     }
 
     override fun onDestroy() {
+        musicUi?.close()
         mainHandler.removeCallbacks(hideUndoRunnable)
         if (installReceiverRegistered) {
             unregisterReceiver(installResultReceiver)
@@ -281,8 +297,14 @@ class StudioActivity : Activity() {
         val header = StudioTheme.row(this)
         val brand = StudioTheme.label(this, "BIKE STUDIO", 20f, StudioTheme.LAVENDER, bold = true).apply {
             letterSpacing = 0.19f
+            gravity = Gravity.CENTER_VERTICAL
         }
-        header.addView(brand, LinearLayout.LayoutParams(0, StudioTheme.dp(this, 50), 1f))
+        header.addView(brand, LinearLayout.LayoutParams(-2, StudioTheme.dp(this, 56)))
+        musicUi = MusicUi(this, prefs, { installedApps }, apkInstaller, ::handleGetMusicApp, ::installMusicApp) { app ->
+            val intent = AppCatalog.launchIntent(packageManager, app)
+            if (intent != null) openIntent(intent, app.label)
+            else Toast.makeText(this, "${app.label} couldn't open", Toast.LENGTH_SHORT).show()
+        }.also { it.attach(header) }
 
         headphonesPill = headerPill("🎧  Headphones", StudioTheme.WHITE) {
             openIntent(
@@ -290,9 +312,11 @@ class StudioActivity : Activity() {
                 "Bluetooth settings",
             )
         }
+        // A long Bluetooth name shouldn't crowd out Music.
+        headphonesPill?.maxWidth = StudioTheme.dp(this, 200)
         header.addView(
             headphonesPill,
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(this, 44)).apply {
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(this, 56)).apply {
                 rightMargin = StudioTheme.dp(this@StudioActivity, 12)
             },
         )
@@ -302,7 +326,7 @@ class StudioActivity : Activity() {
         }
         header.addView(
             updatesPill,
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(this, 44)).apply {
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(this, 56)).apply {
                 rightMargin = StudioTheme.dp(this@StudioActivity, 12)
             },
         )
@@ -312,7 +336,7 @@ class StudioActivity : Activity() {
         }
         header.addView(
             healthPill,
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(this, 44)).apply {
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(this, 56)).apply {
                 rightMargin = StudioTheme.dp(this@StudioActivity, 20)
             },
         )
@@ -324,7 +348,7 @@ class StudioActivity : Activity() {
             format12Hour = "EEE, MMM d  ·  h:mm a"
             format24Hour = "EEE, MMM d  ·  HH:mm"
         }
-        header.addView(clock, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(this, 50)))
+        header.addView(clock, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(this, 56)))
         normalHeader = header
 
         val editHdr = StudioTheme.row(this).apply { visibility = View.GONE }
@@ -467,6 +491,7 @@ class StudioActivity : Activity() {
 
     private fun refreshState() {
         installedApps = AppCatalog.discoverInstalled(packageManager)
+        musicUi?.appsChanged()
         val report = BikeHealth.inspect(this, prefs)
         healthReport = report
 
@@ -1417,7 +1442,7 @@ class StudioActivity : Activity() {
                         Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                         Uri.fromParts("package", pkg, null),
                     ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                    "App info",
+                    "Android app settings",
                 )
             },
             onOpenGrupetto = {
@@ -1568,7 +1593,51 @@ class StudioActivity : Activity() {
         }
     }
 
+    /** Mainstream music apps come from Aurora Store, so skip the store choice when it's here. */
+    private fun handleGetMusicApp(service: MusicService?) {
+        val aurora = installedApps.firstOrNull { it.packageName == AppCatalog.PKG_AURORA }
+        if (aurora == null) handleGetApps() else showAuroraGuide(aurora, forMusic = true, service = service)
+    }
+
+    private fun showAuroraGuide(store: InstalledApp, forMusic: Boolean, service: MusicService? = null) {
+        StudioDialogs.showAuroraGuide(this, forMusic, service?.appLabel) {
+            prefs.auroraGuideShown = true
+            if (service == null) {
+                launchAppStore(store)
+            } else {
+                prefs.musicSetupTarget = service.packageName
+                openIntent(
+                    Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${service.packageName}"))
+                        .setPackage(store.packageName)
+                        // Start fresh: otherwise Android can bring Aurora back on a different app's page.
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+                    store.label,
+                )
+            }
+        }
+    }
+
+    /** Finds the app's official release, then hands it to the same installer Updates uses. */
+    private fun installMusicApp(app: TrackedApp, onError: (String) -> Unit) {
+        Thread {
+            val status = AppUpdateEngine.fetchForFirstInstall(app)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val error = status.error
+                when {
+                    error != null -> onError(error)
+                    apkInstaller.isBusy() -> onError("Another app is still installing. Please try again when it's done.")
+                    else -> apkInstaller.startSingle(status)
+                }
+            }
+        }.start()
+    }
+
     private fun launchAppStore(store: InstalledApp) {
+        if (store.packageName == AppCatalog.PKG_AURORA && !prefs.auroraGuideShown) {
+            showAuroraGuide(store, forMusic = false)
+            return
+        }
         Toast.makeText(
             this,
             "Opening ${store.label} — press Home anytime to return",
