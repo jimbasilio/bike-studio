@@ -1,6 +1,5 @@
 plugins {
     id 'com.android.application'
-    id 'org.jetbrains.kotlin.android'
 }
 
 def keystorePropsFile = rootProject.file("keystore.properties")
@@ -10,27 +9,27 @@ if (keystorePropsFile.exists()) {
 }
 
 android {
-    namespace 'io.github.jimbasilio.bikestudio'
-    compileSdk 34
+    namespace = 'io.github.jimbasilio.bikestudio'
+    compileSdk = 34
 
     defaultConfig {
-        applicationId "io.github.jimbasilio.bikestudio"
-        minSdk 24
-        targetSdk 34
-        versionCode (project.findProperty("releaseVersionCode")?.toString()?.toInteger() ?: 12)
-        versionName (project.findProperty("releaseVersionName")?.toString() ?: "0.9.11")
+        applicationId = "io.github.jimbasilio.bikestudio"
+        minSdk = 24
+        targetSdk = 34
+        versionCode = (project.findProperty("releaseVersionCode")?.toString()?.toInteger() ?: 12)
+        versionName = (project.findProperty("releaseVersionName")?.toString() ?: "0.9.11")
     }
 
     signingConfigs {
         release {
             if (keystorePropsFile.exists()) {
-                storeFile file(keystoreProps['storeFile'])
+                storeFile = file(keystoreProps['storeFile'])
                 if (keystoreProps['storeType']) {
-                    storeType keystoreProps['storeType']
+                    storeType = keystoreProps['storeType']
                 }
-                storePassword keystoreProps['storePassword']
-                keyAlias keystoreProps['keyAlias']
-                keyPassword keystoreProps['keyPassword']
+                storePassword = keystoreProps['storePassword']
+                keyAlias = keystoreProps['keyAlias']
+                keyPassword = keystoreProps['keyPassword']
             }
         }
     }
@@ -39,21 +38,24 @@ android {
         debug {
         }
         release {
-            minifyEnabled false
+            minifyEnabled = false
             if (keystorePropsFile.exists()) {
-                signingConfig signingConfigs.release
+                signingConfig = signingConfigs.release
             } else {
-                signingConfig signingConfigs.debug
+                signingConfig = signingConfigs.debug
             }
         }
     }
 
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = '17'
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
 }
 
