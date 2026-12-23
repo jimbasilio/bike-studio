@@ -47,7 +47,7 @@ Filter every recommendation below using the real flags from `doctor`:
 
 ## Step 3: Run the Day-0 Setup Interview
 
-**Rules for the interview:** Ask **one question at a time**, offer a clear default on every question, skip questions that don't apply, and avoid Android jargon (`API level`, `APK`, `sideload`, `ADB`, `/data`, `Hero`). If the user says **"Just give me the standard setup"**, jump straight to **Q4 (Plan & Approval)** with the recommended defaults for their tablet.
+**Rules for the interview:** Ask **one question at a time**, offer a clear default on every question, skip questions that don't apply, and avoid Android jargon (`API level`, `APK`, `sideload`, `ADB`, `/data`, `Hero`). If the user says **"Just give me the standard setup"**, still ask **Q2 (music)**, then go to **Q5 (Plan & Approval)** with the recommended defaults for their tablet.
 
 ### Q1: "How would you like to ride?"
 
@@ -63,19 +63,31 @@ Adapt the choices based on `openride_compatible` so riders on Android 7-9 are ne
 
 *(Note on **AfferFree**: keep AfferFree conditional and troubleshooting-only, aligned with `README.md`. Most bikes work with OpenRide and Grupetto's built-in sensor support. Do not offer or install AfferFree proactively during Day-0 setup from `doctor` alone; only mention or install it if the rider reports missing numbers / sensor dropouts or Bike Status flags a sensor-sharing warning. Note that Bike Studio's **Updates** only lists AfferFree if it is already installed or if Bike Status detects an older OpenRide sharing sensors with Grupetto.)*
 
-### Q2: "What do you want to watch or listen to while riding?"
-Map their answer cleanly and skip anything already installed (like pre-installed Netflix):
-- **Spotify, Prime Video, Disney+, Max, Apple Music, Audible, Pandora, SiriusXM:** Offer **Aurora Store** so they can install and update everyday apps right on the bike (default: *Add Aurora Store* if they mention any of these, otherwise *Skip for now*).
-- **YouTube (TV layout) or YouTube Music:**
-  - Offer **SmartTube** (YouTube) and/or **Metrolist** (`Metrolist-foss.apk` for YouTube Music, which works natively with OpenRide's MiniPlayer).
-  - Be transparent upfront before installing: *"SmartTube and Metrolist are unofficial third-party YouTube clients. They work without Google Play Services, though YouTube changes can occasionally require an app update and third-party clients may conflict with YouTube's Terms of Service."*
-  - If they choose SmartTube or Metrolist, also offer **Obtainium** *(Android 8+)* or **Droid-ify** *(Android 7)* so they can update them in one tap on the bike via Bike Studio's **`+ Get Apps` / `More Apps ↗`** buttons. Default to *Skip* if they don't ask for YouTube/YTM.
+### Q2: "What do you use for music?"
+Most riders have **one** music service, and it matters to them. Ask which one they already use, set up that one properly, and don't suggest a second. Skip it if it's already installed, but still check it opens and works with music controls.
 
-### Q3: "Should Bike Studio stay on screen after your bike sleeps and wakes up?"
+| They say | Install | How |
+|---|---|---|
+| **Spotify** | Spotify | **Aurora Store** (Step 4) |
+| **Apple Music, Pandora, SiriusXM, Audible** | That app | **Aurora Store** (Step 4). Say plainly that these haven't been confirmed on a Peloton tablet yet. |
+| **YouTube Music** | **Metrolist** | Install it directly (Step 4). It is **not** in Aurora Store, and the official YouTube Music app won't sign in without Google Play Services. |
+| **Nothing / not sure** | Nothing | Default: *Skip for now*. They can add one later. |
+
+If they say YouTube Music, explain before installing: *"Metrolist is a free, unofficial app that plays YouTube Music. You can use it without signing in, or sign in to see your own library. YouTube changes can occasionally require an app update, and using it may conflict with YouTube's Terms of Service."* Metrolist updates itself on the bike, so they don't need another app store for it.
+
+### Q3: "What do you want to watch while riding?"
+Map their answer cleanly and skip anything already installed (like pre-installed Netflix):
+- **Prime Video, Disney+, Max:** Offer **Aurora Store** (skip if they're already getting it for music).
+- **YouTube (TV layout):** Offer **SmartTube**. Be transparent first: *"SmartTube is an unofficial third-party YouTube client. It works without Google Play Services, though YouTube changes can occasionally require an app update and it may conflict with YouTube's Terms of Service."* Offer **Obtainium** *(Android 8+)* or **Droid-ify** *(Android 7)* so they can update it on the bike later.
+- **Nothing / not sure:** Default to *Skip for now*.
+
+Remember which apps they named in Q2 and Q3: Step 4 walks them through getting those apps, not just the store.
+
+### Q4: "Should Bike Studio stay on screen after your bike sleeps and wakes up?"
 - **Yes *(Recommended)*:** Once Bike Studio is set as Home, run `protect` to turn off Peloton's sign-in screen across sleep/wake (and Netflix's floating mini-window if Netflix is installed). Emphasize that this is **100% reversible** right on the bike anytime via **Restore Peloton Home**, and does not cancel or change Peloton billing.
 - **No / Later:** Leave Peloton's sign-in screen enabled. Reassure them that all rides and apps still work normally, and Bike Studio's top status pill will simply show a yellow **Review setup** note as an intentional reminder.
 
-### Q4: Show the Full Plan & Get Approval #1
+### Q5: Show the Full Plan & Get Approval #1
 Before running any install command, print a short, scannable summary:
 1. **Apps to install** (with official source and whether any already-installed apps are being skipped).
 2. **Storage check** (current free space and projected free space in plain English; confirm at least 400 MB remains).
@@ -97,7 +109,7 @@ Wait for an explicit **Yes** before proceeding.
 | **Obtainium** *(optional)* | `https://github.com/ImranR98/Obtainium/releases` | On-bike GitHub updater (`minSdk 26`) |
 | **Droid-ify** *(optional, Android 7)* | `https://github.com/Droid-ify/client/releases` | On-bike open-source app store (`minSdk 24`) |
 | **SmartTube** *(user-requested)* | `https://github.com/yuliskov/SmartTube/releases` | TV-style YouTube client |
-| **Metrolist** *(user-requested)* | `https://github.com/MetrolistGroup/Metrolist/releases` (`Metrolist-foss.apk` + verify `SHA256SUMS`) | YouTube Music client (`minSdk 24`) |
+| **Metrolist** *(user-requested)* | `https://github.com/MetrolistGroup/Metrolist/releases` (`Metrolist.apk` + verify `SHA256SUMS`) | YouTube Music client (`minSdk 24`); follow the Metrolist steps below |
 
 If building Bike Studio from source (requires JDK 17 + Android SDK):
 ```bash
@@ -106,6 +118,56 @@ If building Bike Studio from source (requires JDK 17 + Android SDK):
 ```
 
 Install each approved APK with `adb [-s <serial>] install -r <apk>`. Recheck free `/data` space if installing multiple apps.
+
+### If Aurora Store was installed: finish it with the rider
+Aurora Store is only the shop. Don't leave the rider alone with it: stay with them, one step per message, until the apps they named in Q2 and Q3 are installed and signed in. Wait for them to say each step is done.
+
+1. **Offer to handle both required permissions** (Android 8+): *"Aurora Store needs permission to install apps and to use the tablet's storage. Shall I turn those on for you now? You can turn them off anytime in Android Settings."* Only after an explicit **Yes**:
+   ```bash
+   adb [-s <serial>] shell appops set com.aurora.store REQUEST_INSTALL_PACKAGES allow
+   adb [-s <serial>] shell pm grant com.aurora.store android.permission.READ_EXTERNAL_STORAGE
+   adb [-s <serial>] shell pm grant com.aurora.store android.permission.WRITE_EXTERNAL_STORAGE
+   ```
+   To undo, set the first back to `default` and use `pm revoke` for the others.
+2. **Open it:** `adb [-s <serial>] shell monkey -p com.aurora.store -c android.intent.category.LAUNCHER 1`, or have them tap **Aurora Store** in **All Apps**.
+3. **First-launch screens** (checked on a Bike+ with Aurora Store 4.7.5; go by what the rider sees if it differs):
+   - **Welcome:** tap **Next**.
+   - **Permissions:** both **Required** rows must say **Granted**. If not: tap **Grant** beside **Installer permission**, turn on **Allow from this source**, and tap the back arrow at the bottom (Android's warning about unknown apps is normal). Then tap **Grant** beside **External storage access** and **Allow**. **Background downloads** is optional.
+   - Tap **Finish**.
+4. **Log in using Anonymous:** the screen says to log in to a Google Play account, but recommend **Anonymous** so they don't put their Google account into an unofficial store. Free apps work either way. Anonymous login often fails at first (for example, *"Failed to generate session, error code: 502"*). That's Aurora's server, not something they did: tap **Anonymous** again, a few times if needed, or wait a few minutes.
+5. **Install their apps:** search for the app and check the developer name (Spotify shows two similar results; pick **Spotify: Music and Podcasts**, not the similar one below it). Tap **Install**, not **Manual download**. The download can take a minute with little sign of progress; then Android asks *"Do you want to install this application?"* and they tap **Install** again. Aurora may keep showing **Install** afterwards, so confirm it worked with `adb [-s <serial>] shell pm list packages` rather than having them tap it again. Recheck free storage between apps (400 MB floor).
+6. **Go Home and open it from Bike Studio:** press **Home**. For a music app, tap **Music** and pick it; for anything else, use **All Apps**. Don't rely on an Open button in Aurora.
+7. **Sign in there** with their own account for that service. They type their own password; never ask for it.
+
+If an app says it's not available or won't run without Google Play Services, say so plainly and suggest another option instead of trying workarounds.
+
+### If they chose YouTube Music: install Metrolist and finish it with the rider
+Riders can also do this on the bike without you: **Music → YouTube Music** in Bike Studio downloads the same official file, checks it, and shows the next steps. Use the steps below during setup, or point them to that button if they'd rather do it themselves.
+
+1. **Download the official build and check it** in a new empty folder on the computer (needs an explicit **Yes** from Q5):
+   ```bash
+   curl -fLO https://github.com/MetrolistGroup/Metrolist/releases/latest/download/Metrolist.apk
+   curl -fLO https://github.com/MetrolistGroup/Metrolist/releases/latest/download/SHA256SUMS
+   grep ' .*Metrolist\.apk$' SHA256SUMS | shasum -a 256 -c -
+   ```
+   Continue only if it prints `Metrolist.apk: OK` (on Linux, use `sha256sum -c -`).
+2. **Install it:** `adb [-s <serial>] install -r Metrolist.apk`
+3. **Open it for them:** `adb [-s <serial>] shell monkey -p com.metrolist.music -c android.intent.category.LAUNCHER 1`
+4. **Have the rider finish the whole welcome setup** (*Step 1 of 6*, starting with **Begin setup**). It covers things like language, optional crash reports and notifications. **Don't let them stop partway:** until it's finished, Metrolist keeps its music service off, so OpenRide can't find it.
+5. **Signing in is optional.** They can start listening right away, or sign in to see their own YouTube Music library. They do this themselves; never ask for their password.
+6. **Check it's ready:** this should list `com.metrolist.music`:
+   ```bash
+   adb [-s <serial>] shell cmd package query-services -a android.media.browse.MediaBrowserService | grep com.metrolist.music
+   ```
+7. **Come back to it after Steps 5 and 6:** once Bike Studio is Home, have them press **Home**, tap **Music**, pick **Metrolist** and start a song. Then offer music controls (the optional section after Step 6). Once those are on, press **Home** and check the song shows at the top.
+
+**Updates:** Metrolist checks for updates by itself and shows a notification when there's one. Offer to allow it to install them: *"Shall I let Metrolist install its own updates? You can turn that off anytime in Android Settings."* Only after an explicit **Yes** (Android 8+):
+```bash
+adb [-s <serial>] shell appops set com.metrolist.music REQUEST_INSTALL_PACKAGES allow
+```
+To undo, set it back to `default`. Show the rider where updates live: in Metrolist, tap the profile picture, then **Settings → Updates**. Android still asks them to confirm each one.
+
+**If Metrolist was already installed**, check whether it can update itself: `adb [-s <serial>] shell dumpsys package com.metrolist.music | grep REQUEST_INSTALL_PACKAGES`. If that prints nothing, it's the `Metrolist-foss.apk` version, which can't. Offer to install `Metrolist.apk` over it with `install -r`. It's signed with the same key, so their library and sign-in stay. The differences are the updater and optional crash reports.
 
 ---
 
@@ -121,7 +183,7 @@ Verify with `./scripts/bikestudio-ctl [-s <serial>] --json doctor` that `"defaul
 
 ---
 
-## Step 6: Approval #2 & Enable Sleep/Wake Protection (If Chosen in Q3)
+## Step 6: Approval #2 & Enable Sleep/Wake Protection (If Chosen in Q4)
 
 Confirm before changing system state (you can preview exact commands with `./scripts/bikestudio-ctl [-s <serial>] --dry-run protect`):
 ```bash
@@ -129,7 +191,18 @@ Confirm before changing system state (you can preview exact commands with `./scr
 ```
 `protect` refuses to run until Bike Studio is verified as default Home. It disables `com.peloton.activity` (reversible) and disables Netflix Picture-in-Picture on Android 8+ if Netflix is installed (toggleable anytime via `./scripts/bikestudio-ctl netflix-pip off|on|status`).
 
-Re-run `./scripts/bikestudio-ctl [-s <serial>] --json doctor` and verify `"guard_state": "protected"` (or `"partial"` if the user skipped Q3) and healthy free storage.
+Re-run `./scripts/bikestudio-ctl [-s <serial>] --json doctor` and verify `"guard_state": "protected"` (or `"partial"` if the user skipped Q4) and healthy free storage.
+
+---
+
+### Optional: Turn On Music Controls (Separate Yes Required)
+
+If the rider has a music app, offer to turn on music controls now so they can skip Android's notification access screens: *"Shall I let Bike Studio and OpenRide show and control your music? Android calls this notification access because it has no separate switch for music. You can turn it off anytime in Android Settings."* Only after an explicit **Yes**, run the line for each installed app (Android 9+; on older versions, or if it fails, let the rider use the on-bike **Turn on music controls?** prompt or **⋯** beside Music):
+```bash
+adb [-s <serial>] shell cmd notification allow_listener io.github.jimbasilio.bikestudio/io.github.jimbasilio.bikestudio.MusicAccessService
+adb [-s <serial>] shell cmd notification allow_listener dev.digitalducktape.openride.real/dev.digitalducktape.openride.core.music.NowPlayingListenerService
+```
+To undo, run the same command with `disallow_listener`.
 
 ---
 
@@ -142,7 +215,7 @@ Lead with a concise **Your First Ride** sequence tailored to what you actually i
 2. **Default Home not set:** red **`Finish setup`** pill (resolve in Step 5 before finishing).
 3. **Minimal setup** *(neither OpenRide nor Grupetto installed yet)*: tell them to expect a yellow **`Add a riding app`** pill, and reassure them this is normal until they install a riding app from **Updates** (or if they prefer using their own riding app).
 4. **Low storage (`400-449 MB` free):** tell them to expect a yellow **`Low storage`** pill (tapping it opens Bike Status; tap the **Storage** card there if they want to free extra headroom). Once storage has dropped low, the warning stays until free space climbs back to **500 MB**, so a rider at 450-499 MB can still see **`Low storage`**.
-5. **Sleep/wake protection skipped in Q3** *(with OpenRide or Grupetto installed and enough free space that no storage warning shows)*: tell them to expect a yellow **`Review setup`** pill, and reassure them this is normal because Peloton's sign-in screen was intentionally left enabled (rides still work normally).
+5. **Sleep/wake protection skipped in Q4** *(with OpenRide or Grupetto installed and enough free space that no storage warning shows)*: tell them to expect a yellow **`Review setup`** pill, and reassure them this is normal because Peloton's sign-in screen was intentionally left enabled (rides still work normally).
 6. **Standard or Watch & Ride + sleep/wake protection enabled** *(no storage warning showing)*: tell them to expect a green **`Bike Status`** pill.
 
 ### Your First Ride (lead with these)
@@ -151,11 +224,12 @@ Lead with a concise **Your First Ride** sequence tailored to what you actually i
 3. **Start a ride:**
    - *If OpenRide was installed:* Tap the main ride card on the left (**Take a Class**) to browse free coached classes.
    - *If Grupetto was installed:* Open **Grupetto** for live floating cycling numbers over Netflix or other apps. *(If both OpenRide and Grupetto were installed, suggest turning off OpenRide's floating stats inside OpenRide Settings so two stat bars don't overlap.)*
-   - *If Metrolist was installed:* Open **Metrolist** once to complete its welcome wizard and sign in; once finished, **OpenRide → Profile → Music** detects it automatically for the in-ride MiniPlayer.
+   - *If Metrolist was installed:* Make sure its 6-step welcome setup is finished (signing in is optional); then **OpenRide → Profile → Music** detects it automatically for the in-ride MiniPlayer.
 4. **Leave the bike ready (household handoff):** When finished riding, stop playback or end the workout, disconnect personal headphones if someone else shares the bike, and tap **Home** so Bike Studio is ready for the next rider.
 
 ### Everyday tips (only include what applies)
-- **If Aurora Store / Obtainium / Droid-ify was installed:** Point out that **`+ Get Apps`** (in **All Apps**) and **`More Apps ↗`** (in **Updates**) open it in one tap with no computer needed later.
+- **Music:** Tap the **Music** pill on Home, pick a music app, start a song, then press **Home**. With no music app yet, it asks **What do you use for music?** and helps them set one up. If music controls weren't turned on during setup, Bike Studio asks **Turn on music controls?** the first time: tap **Open settings**, then turn on Bike Studio and OpenRide in the same list and tap **Allow** for each. The song then carries over to OpenRide's player, where they can pause or skip it. **⋯** (or press and hold Music) reopens setup, and tapping the song shows **Change app**.
+- **If Aurora Store / Obtainium / Droid-ify was installed:** Point out that **`+ Get Apps`** (in **All Apps**) and **`More Apps ↗`** (in **Updates**) open it in one tap with no computer needed later. The first time they open Aurora Store this way, Bike Studio shows short steps.
 - **Customize & updates:** Mention that Bike Studio starts with a clean 2×2 grid (3 favorite apps + **All Apps**) that expands up to 5 favorites or changes any card anytime via **Customize** (or press and hold any app card for quick options — change the main card, replace, or remove, with advanced Android app settings at the bottom of that menu; picking an app already on Home swaps their spots), and core ride apps (**OpenRide**, **Grupetto**, and **Bike Studio**, plus **AfferFree** if needed or already installed) update on-bike via **Updates**.
 - **Restore Peloton Home anytime:** Remind them they can switch back anytime via **Bike Status → Restore Original Peloton Home (2 Steps)** (or `./scripts/bikestudio-ctl restore`), and that restoring keeps their installed apps and accounts (so sign out or factory reset before selling the bike).
 

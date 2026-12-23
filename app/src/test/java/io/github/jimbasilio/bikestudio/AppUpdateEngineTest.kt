@@ -491,4 +491,16 @@ class AppUpdateEngineTest {
         assertFalse(ApkInstaller.isValidSelfUpdateColdStart("nonce-1", "nonce-1", invalid, 42))
         assertFalse(ApkInstaller.isValidSelfUpdateColdStart("nonce-1", "nonce-1", 42, 99))
     }
+
+    @Test
+    fun downloadFailuresAreExplainedWithoutTechnicalText() {
+        val ssl = ApkInstaller.describeDownloadFailure(
+            javax.net.ssl.SSLHandshakeException("java.security.cert.CertPathValidatorException: Trust anchor not found"),
+        )
+        assertTrue(ssl.contains("date and time"))
+        assertFalse(ssl.contains("java."))
+        assertTrue(ApkInstaller.describeDownloadFailure(java.net.UnknownHostException("Unable to resolve host")).contains("Wi-Fi"))
+        assertTrue(ApkInstaller.describeDownloadFailure(java.io.IOException("write failed: ENOSPC (No space left)")).contains("storage"))
+        assertEquals("Install cancelled for safety.", ApkInstaller.describeDownloadFailure(SecurityException("Install cancelled for safety.")))
+    }
 }

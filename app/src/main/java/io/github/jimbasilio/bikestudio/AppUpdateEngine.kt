@@ -42,6 +42,8 @@ data class ReleaseInfo(
     val apkName: String?,
     val apkDownloadUrl: String?,
     val apkSizeBytes: Long,
+    /** SHA-256 GitHub published for the file, when it has one. */
+    val apkSha256: String? = null,
 )
 
 data class AppUpdateStatus(
@@ -175,6 +177,7 @@ object AppUpdateEngine {
             var matchedName: String? = null
             var matchedUrl: String? = null
             var matchedSize = 0L
+            var matchedSha: String? = null
             val assets = obj.optJSONArray("assets")
             if (assets != null) {
                 val patterns = if (includePrereleases && prereleaseAssetRegex != null) {
@@ -191,6 +194,7 @@ object AppUpdateEngine {
                             matchedName = fileName
                             matchedUrl = url
                             matchedSize = asset.optLong("size", 0L)
+                            matchedSha = parseSha256Digest(asset.optString("digest", ""))
                             break@outer
                         }
                     }
@@ -207,10 +211,34 @@ object AppUpdateEngine {
                     apkName = matchedName,
                     apkDownloadUrl = matchedUrl,
                     apkSizeBytes = matchedSize,
+                    apkSha256 = matchedSha,
                 ),
             )
         }
         return out
+    }
+
+    /** Reads GitHub's "sha256:<hex>" asset digest; null when absent or in another format. */
+    fun parseSha256Digest(raw: String?): String? =
+        raw?.trim()?.lowercase()?.takeIf { Regex("^sha256:[0-9a-f]{64}$").matches(it) }?.removePrefix("sha256:")
+
+    /**
+     * Looks up one app's latest release for a first install (blocking, call off the UI thread). It isn't
+     * cached or added to Updates: the app is expected to look after its own updates from then on.
+     */
+    fun fetchForFirstInstall(app: TrackedApp): AppUpdateStatus {
+        val fetch = requestReleases("https://api.github.com/repos/${app.repo}/releases/latest")
+        val releases = try {
+            fetch.json?.let { parseReleasesJson("[$it]", app.assetRegex) }.orEmpty()
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val status = evaluateApp(app, "", 0L, releases, isInstalled = false)
+        return when {
+            fetch.error != null -> status.copy(error = fetch.error)
+            !status.canFreshInstall -> status.copy(error = "Couldn't find the ${app.displayName} download. Please try again later.")
+            else -> status
+        }
     }
 
     fun evaluateApp(
@@ -496,6 +524,28 @@ object AppUpdateEngine {
         )
 
     private data class FetchResult(val json: String? = null, val error: String? = null)
+
+    private fun requestReleases(apiUrl: String): FetchResult {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(apiUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10_000
+                readTimeout = 15_000
+                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("User-Agent", USER_AGENT)
+            }
+            when (conn.responseCode) {
+                HttpURLConnection.HTTP_OK ->
+                    FetchResult(json = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() })
+                403, 429 -> FetchResult(error = "The download server is busy. Please try again in a few minutes.")
+                else -> FetchResult(error = "Couldn't reach the download server. Please try again.")
+            }
+        } catch (_: Exception) {
+            FetchResult(error = "No internet connection. Check Wi-Fi and try again.")
+        } finally {
+            conn?.disconnect()
+        }
+    }
 
     private fun fetchReleasesJson(repo: String, prefs: StudioPreferences): FetchResult {
         val apiUrl = "https://api.github.com/repos/$repo/releases?per_page=15"

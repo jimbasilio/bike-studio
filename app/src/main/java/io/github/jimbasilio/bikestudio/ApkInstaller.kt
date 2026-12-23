@@ -17,11 +17,13 @@ import android.provider.Settings
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.Executors
+import javax.net.ssl.SSLException
 
 sealed class InstallProgress {
     object Idle : InstallProgress()
@@ -238,6 +240,7 @@ class ApkInstaller(
                 }
                 activeFile = apkFile
                 emit(InstallProgress.Staging(next.app.packageName, next.app.displayName, versionLabel))
+                verifyChecksum(apkFile, release.apkSha256, next.app.displayName)
                 verifyDownloadedApk(apkFile, next.app.packageName, next.app.displayName)
                 commitPackageSession(apkFile, next.app.packageName, versionLabel)
             } catch (ex: Exception) {
@@ -249,7 +252,7 @@ class ApkInstaller(
                     InstallProgress.Failed(
                         packageName = next.app.packageName,
                         displayName = next.app.displayName,
-                        message = ex.message ?: "Download or install setup failed.",
+                        message = describeDownloadFailure(ex),
                         packageSnapshot = readPackageSnapshot(next.app.packageName),
                     ),
                 )
@@ -478,6 +481,23 @@ class ApkInstaller(
         }
     }
 
+    private fun verifyChecksum(apkFile: File, expectedSha256: String?, displayName: String) {
+        if (expectedSha256 == null) return
+        val digest = MessageDigest.getInstance("SHA-256")
+        apkFile.inputStream().use { input ->
+            val buffer = ByteArray(32 * 1024)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                digest.update(buffer, 0, n)
+            }
+        }
+        val actual = digest.digest().joinToString("") { "%02x".format(it) }
+        if (actual != expectedSha256) {
+            throw SecurityException("The $displayName download was damaged or incomplete. Please try again.")
+        }
+    }
+
     private fun readArchivePackageInfo(pm: PackageManager, apkPath: String): PackageInfo? = try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             @Suppress("DEPRECATION")
@@ -627,6 +647,15 @@ class ApkInstaller(
     }
 
     companion object {
+        /** Network and storage errors carry technical text, so put those in the rider's words. */
+        fun describeDownloadFailure(ex: Exception): String = when {
+            ex is SSLException -> "Couldn't connect securely. Check the tablet's date and time, then try again."
+            ex is IOException && ex.message.orEmpty().contains("ENOSPC") ->
+                "There isn't enough free storage. Remove an app you don't use, then try again."
+            ex is IOException -> "The download stopped. Check Wi-Fi and try again."
+            else -> ex.message ?: "Download or install setup failed."
+        }
+
         const val ACTION_INSTALL_RESULT = "io.github.jimbasilio.bikestudio.ACTION_INSTALL_RESULT"
         const val EXTRA_SELF_INSTALL_RESULT = "self_install_result"
         const val EXTRA_SELF_UPDATE_NONCE = "self_update_nonce"
