@@ -87,6 +87,7 @@ class ApkInstaller(
     private var activeFile: File? = null
     private var activeSessionId: Int = PackageInstaller.SessionInfo.INVALID_ID
     private var confirmedSessionId: Int = PackageInstaller.SessionInfo.INVALID_ID
+    private var selfUpdateHandoffActive = false
     private var queueTotal = 0
     private var queueIndex = 0
 
@@ -109,6 +110,20 @@ class ApkInstaller(
         } else {
             false
         }
+    }
+
+    /**
+     * Clears an active ACTION_VIEW self-update handoff if the rider cancelled Android's
+     * installer prompt and returned to Bike Studio without replacing the process.
+     */
+    fun clearSelfUpdateHandoffOnResume(): Boolean = synchronized(stateLock) {
+        if (!selfUpdateHandoffActive) return@synchronized false
+        selfUpdateHandoffActive = false
+        if (!isBusy() && currentState is InstallProgress.AwaitingConfirmation) {
+            currentState = InstallProgress.Idle
+        }
+        prefs.clearPendingSelfUpdate()
+        true
     }
 
     /**
@@ -242,7 +257,11 @@ class ApkInstaller(
                 emit(InstallProgress.Staging(next.app.packageName, next.app.displayName, versionLabel))
                 verifyChecksum(apkFile, release.apkSha256, next.app.displayName)
                 verifyDownloadedApk(apkFile, next.app.packageName, next.app.displayName)
-                commitPackageSession(apkFile, next.app.packageName, versionLabel)
+                if (next.app.packageName == context.packageName) {
+                    launchSelfUpdateInstaller(apkFile, next.app.packageName, next.app.displayName, versionLabel)
+                } else {
+                    commitPackageSession(apkFile, next.app.packageName, versionLabel)
+                }
             } catch (ex: Exception) {
                 activeFile?.delete()
                 activeFile = null
@@ -539,6 +558,58 @@ class ApkInstaller(
         return sigs.map { sha256Hex(it.toByteArray()) }.toSet()
     }
 
+    /**
+     * Hands a verified Bike Studio self-update APK to Android's standalone package installer
+     * via ACTION_VIEW so the installer stays on screen ("Installing..." -> "App installed [Open]")
+     * instead of dropping back to whichever app was previously open when our process is killed.
+     */
+    private fun launchSelfUpdateInstaller(
+        apkFile: File,
+        expectedPackageName: String,
+        displayName: String,
+        versionLabel: String,
+    ) {
+        val staged = UpdateApkProvider.stageVerifiedSelfUpdateApk(context, apkFile, versionLabel)
+        val apkUri = UpdateApkProvider.uriFor(context, staged.name)
+        val installIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(apkUri, UpdateApkProvider.APK_MIME_TYPE)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (installIntent.resolveActivity(context.packageManager) == null) {
+            // Defensive fallback if the ROM has no ACTION_VIEW APK installer.
+            commitPackageSession(staged, expectedPackageName, versionLabel)
+            return
+        }
+        val selfNonce = UUID.randomUUID().toString()
+        prefs.savePendingSelfUpdate(selfNonce, PackageInstaller.SessionInfo.INVALID_ID, versionLabel)
+        activeFile = null
+        activeItem = null
+        queue.clear()
+        emit(InstallProgress.AwaitingConfirmation(expectedPackageName, displayName, versionLabel))
+        mainHandler.post {
+            try {
+                context.startActivity(installIntent)
+                synchronized(stateLock) {
+                    selfUpdateHandoffActive = true
+                }
+            } catch (ex: Exception) {
+                prefs.clearPendingSelfUpdate()
+                UpdateApkProvider.cleanupStagedSelfUpdates(context)
+                synchronized(stateLock) {
+                    selfUpdateHandoffActive = false
+                }
+                emit(
+                    InstallProgress.Failed(
+                        packageName = expectedPackageName,
+                        displayName = displayName,
+                        message = "Couldn't open Android installer: ${ex.message}",
+                        packageSnapshot = readPackageSnapshot(expectedPackageName),
+                    ),
+                )
+            }
+        }
+    }
+
     private fun commitPackageSession(apkFile: File, expectedPackageName: String, versionLabel: String) {
         val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
@@ -574,7 +645,7 @@ class ApkInstaller(
                 // before STATUS_SUCCESS. Use a HOME-matching activity PendingIntent so system_server
                 // relaunches Bike Studio into the existing HOME task once dexopt finishes.
                 val selfNonce = UUID.randomUUID().toString()
-                prefs.savePendingSelfUpdate(selfNonce, sessionId)
+                prefs.savePendingSelfUpdate(selfNonce, sessionId, versionLabel)
                 val selfIntent = Intent(Intent.ACTION_MAIN).apply {
                     addCategory(Intent.CATEGORY_HOME)
                     setPackage(context.packageName)

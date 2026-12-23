@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Dialog
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.os.Build
 import android.view.Gravity
 import android.view.View
 import android.view.Window
@@ -432,7 +433,11 @@ class UpdateDialogController(
 
             is InstallProgress.AwaitingConfirmation -> {
                 val promptText = if (progress.packageName == activity.packageName) {
-                    "Tap Update on Android's prompt. Bike Studio will briefly restart while updating."
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                        "Tap Install on Android's prompt. Bike Studio will reopen when it's done."
+                    } else {
+                        "Tap Install on Android's prompt, then tap Open when it's done."
+                    }
                 } else {
                     "Tap Install or Update on Android's prompt to finish ${progress.displayName} ${progress.version}."
                 }

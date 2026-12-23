@@ -233,18 +233,51 @@ class StudioPreferences(context: Context) {
     val pendingSelfUpdateSessionId: Int
         get() = prefs.getInt(KEY_PENDING_SELF_UPDATE_SESSION, -1)
 
-    /** Uses synchronous commit() so the nonce survives SIGKILL during a self-update. */
-    fun savePendingSelfUpdate(nonce: String, sessionId: Int) {
+    val pendingSelfUpdateVersion: String?
+        get() = prefs.getString(KEY_PENDING_SELF_UPDATE_VERSION, null)
+
+    val pendingSelfUpdateTimestampMs: Long
+        get() = prefs.getLong(KEY_PENDING_SELF_UPDATE_TS, 0L)
+
+    /** Uses synchronous commit() so metadata survives SIGKILL during a self-update. */
+    fun savePendingSelfUpdate(
+        nonce: String,
+        sessionId: Int,
+        version: String? = null,
+        timestampMs: Long = System.currentTimeMillis(),
+    ) {
         prefs.edit()
             .putString(KEY_PENDING_SELF_UPDATE_NONCE, nonce)
             .putInt(KEY_PENDING_SELF_UPDATE_SESSION, sessionId)
+            .putString(KEY_PENDING_SELF_UPDATE_VERSION, version)
+            .putLong(KEY_PENDING_SELF_UPDATE_TS, timestampMs)
             .commit()
+    }
+
+    /** Records completed self-update version and clears pending state synchronously. */
+    fun markSelfUpdateCompleted(version: String?) {
+        prefs.edit()
+            .remove(KEY_PENDING_SELF_UPDATE_NONCE)
+            .remove(KEY_PENDING_SELF_UPDATE_SESSION)
+            .remove(KEY_PENDING_SELF_UPDATE_VERSION)
+            .remove(KEY_PENDING_SELF_UPDATE_TS)
+            .putString(KEY_COMPLETED_SELF_UPDATE_VERSION, version.orEmpty())
+            .commit()
+    }
+
+    fun consumeCompletedSelfUpdateVersion(): String? {
+        if (!prefs.contains(KEY_COMPLETED_SELF_UPDATE_VERSION)) return null
+        val version = prefs.getString(KEY_COMPLETED_SELF_UPDATE_VERSION, "")
+        prefs.edit().remove(KEY_COMPLETED_SELF_UPDATE_VERSION).apply()
+        return version
     }
 
     fun clearPendingSelfUpdate() {
         prefs.edit()
             .remove(KEY_PENDING_SELF_UPDATE_NONCE)
             .remove(KEY_PENDING_SELF_UPDATE_SESSION)
+            .remove(KEY_PENDING_SELF_UPDATE_VERSION)
+            .remove(KEY_PENDING_SELF_UPDATE_TS)
             .apply()
     }
 
@@ -264,5 +297,8 @@ class StudioPreferences(context: Context) {
         private const val KEY_LOW_STORAGE_LATCHED = "low_storage_latched"
         private const val KEY_PENDING_SELF_UPDATE_NONCE = "pending_self_update_nonce"
         private const val KEY_PENDING_SELF_UPDATE_SESSION = "pending_self_update_session"
+        private const val KEY_PENDING_SELF_UPDATE_VERSION = "pending_self_update_version"
+        private const val KEY_PENDING_SELF_UPDATE_TS = "pending_self_update_ts"
+        private const val KEY_COMPLETED_SELF_UPDATE_VERSION = "completed_self_update_version"
     }
 }
