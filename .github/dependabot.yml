@@ -16,7 +16,8 @@ updates:
       interval: "weekly"
       day: "monday"
     groups:
-      gradle-minor-patch:
-        update-types:
-          - "minor"
-          - "patch"
+      # One PR for all Gradle, AGP, Kotlin, and library bumps (including majors),
+      # since they often depend on each other and fail CI when split up.
+      gradle:
+        patterns:
+          - "*"
