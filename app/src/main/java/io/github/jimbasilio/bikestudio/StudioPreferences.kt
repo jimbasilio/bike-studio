@@ -49,6 +49,26 @@ data class HomeConfig(
         return copy(slots = next)
     }
 
+    /**
+     * Places [packageName] into [index]. If [packageName] is already in another slot,
+     * swaps the two slots instead of leaving a hole.
+     */
+    fun assignSlot(index: Int, packageName: String?): HomeConfig {
+        if (index !in 0 until StudioPreferences.MAX_PINS) return this
+        if (packageName == null) return withSlot(index, null)
+        val existingIdx = slots.indexOf(packageName)
+        if (existingIdx == index) return this
+        val next = slots.toMutableList()
+        if (existingIdx >= 0) {
+            val displaced = next[index]
+            next[index] = packageName
+            next[existingIdx] = displaced
+        } else {
+            next[index] = packageName
+        }
+        return copy(slots = next)
+    }
+
     fun swapSlots(a: Int, b: Int): HomeConfig {
         if (a !in 0 until StudioPreferences.MAX_PINS || b !in 0 until StudioPreferences.MAX_PINS || a == b) return this
         val next = slots.toMutableList()

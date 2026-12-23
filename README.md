@@ -197,7 +197,7 @@ Once Bike Studio is on your screen, you can unplug the USB cable and put your co
 1. **Take a guided class:** Tap the main ride card on the left (**Take a Class** in OpenRide) to browse and start a free coached ride.
 2. **Watch Netflix or shows with live cycling numbers:** Start **Grupetto** so your floating stats bar is running, then tap **Netflix**, **Prime Video**, **YouTube**, or any other streaming app from your Home favorites (or **All Apps**). Press **Home** anytime to return cleanly to Bike Studio.
 3. **Pair your headphones:** Tap the **Headphones** pill in the top bar to open Bluetooth settings and pair your earbuds or headphones. Once connected, the pill shows your headphones' name.
-4. **Make Home yours:** Bike Studio starts with a clean 2×2 grid (3 favorite apps + **All Apps**). Tap **Customize** anytime to rearrange tiles, expand to 5 favorites, or change which app appears on the main left card.
+4. **Make Home yours:** Bike Studio starts with a clean 2×2 grid (3 favorite apps + **All Apps**). Tap **Customize** anytime to expand to 5 favorites or tap any card to change it (picking an app already on Home swaps their spots). You can also press and hold any app card on Home for quick options — change the main card, replace, or remove, with advanced Android app settings at the bottom of that menu.
 5. **Sharing the bike with someone else:** When you finish a ride, stop playback or end your workout, disconnect your headphones if another rider uses their own pair, and tap **Home** so Bike Studio is ready for the next rider. Favorites and Home layout are shared across the tablet, and every installed app is always reachable in **All Apps**.
 
 ---

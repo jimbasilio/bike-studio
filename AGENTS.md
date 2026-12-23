@@ -156,7 +156,7 @@ Lead with a concise **Your First Ride** sequence tailored to what you actually i
 
 ### Everyday tips (only include what applies)
 - **If Aurora Store / Obtainium / Droid-ify was installed:** Point out that **`+ Get Apps`** (in **All Apps**) and **`More Apps ↗`** (in **Updates**) open it in one tap with no computer needed later.
-- **Customize & updates:** Mention that Bike Studio starts with a clean 2×2 grid (3 favorite apps + **All Apps**) that expands up to 5 favorites or changes the main left card anytime via **Customize**, and core ride apps (**OpenRide**, **Grupetto**, and **Bike Studio**, plus **AfferFree** if needed or already installed) update on-bike via **Updates**.
+- **Customize & updates:** Mention that Bike Studio starts with a clean 2×2 grid (3 favorite apps + **All Apps**) that expands up to 5 favorites or changes any card anytime via **Customize** (or press and hold any app card for quick options — change the main card, replace, or remove, with advanced Android app settings at the bottom of that menu; picking an app already on Home swaps their spots), and core ride apps (**OpenRide**, **Grupetto**, and **Bike Studio**, plus **AfferFree** if needed or already installed) update on-bike via **Updates**.
 - **Restore Peloton Home anytime:** Remind them they can switch back anytime via **Bike Status → Restore Original Peloton Home (2 Steps)** (or `./scripts/bikestudio-ctl restore`), and that restoring keeps their installed apps and accounts (so sign out or factory reset before selling the bike).
 
 ---
