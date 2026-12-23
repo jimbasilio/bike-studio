@@ -134,7 +134,7 @@ object StudioDialogs {
         activity: Activity,
         apps: List<InstalledApp>,
         onLaunch: (InstalledApp) -> Unit,
-        onAppInfo: (InstalledApp) -> Unit = {},
+        onLongPress: (InstalledApp) -> Unit = {},
         onGetApps: () -> Unit = {},
     ): AllAppsHandle {
         val ordered = AppCatalog.allAppsOrdered(apps)
@@ -229,7 +229,7 @@ object StudioDialogs {
         val titleCol = StudioTheme.column(activity)
         titleCol.addView(StudioTheme.label(activity, "All Apps", 30f, StudioTheme.WHITE, bold = true))
         titleCol.addView(
-            StudioTheme.label(activity, "Tap to open  ·  Long-press for App info", 17f, StudioTheme.MUTED).apply {
+            StudioTheme.label(activity, "Tap to open  ·  Press and hold for options", 17f, StudioTheme.MUTED).apply {
                 setPadding(0, StudioTheme.dp(activity, 4), 0, 0)
             },
         )
@@ -363,10 +363,8 @@ object StudioDialogs {
                         onLaunch(app)
                     }
                     StudioTheme.bindLongPress(tile) {
-                        if (tileHandled) return@bindLongPress
-                        tileHandled = true
-                        dismissOverlay(false)
-                        onAppInfo(app)
+                        if (tileHandled || dismissing) return@bindLongPress
+                        onLongPress(app)
                     }
 
                     // Simultaneous radial float-in with a diagonal top-left -> bottom-right landing wave:
@@ -967,16 +965,15 @@ object StudioDialogs {
     }
 
     /**
-     * Compact, bike-safe long-press menu for a pinned Home tile.
-     * Requires lift-then-tap; never uninstalls apps or alters system settings.
+     * Compact, bike-safe long-press menu for any app surface (main card, Home tile, or All Apps).
+     * Requires lift-then-tap; never uninstalls apps or jumps directly into system settings.
      */
-    fun showTileQuickActions(
+    fun showAppQuickActions(
         activity: Activity,
         app: InstalledApp,
-        replacements: List<InstalledApp>,
-        onReplace: (InstalledApp) -> Unit,
-        onAppInfo: () -> Unit,
-        onRemove: () -> Unit,
+        surface: QuickActionSurface,
+        actions: List<QuickAction>,
+        onAction: (QuickAction) -> Unit,
     ) {
         val dialog = Dialog(activity)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
@@ -1010,78 +1007,181 @@ object StudioDialogs {
                 },
             )
         }
+        val subtitle = when (surface) {
+            QuickActionSurface.HERO -> "Main card options"
+            QuickActionSurface.TILE -> "Home tile options"
+            QuickActionSurface.ALL_APPS -> "App options"
+        }
         val titleCol = StudioTheme.column(activity)
         titleCol.addView(StudioTheme.label(activity, app.label, 26f, StudioTheme.WHITE, bold = true, singleLine = true))
-        titleCol.addView(StudioTheme.label(activity, "Home tile options", 15f, StudioTheme.MUTED))
+        titleCol.addView(StudioTheme.label(activity, subtitle, 15f, StudioTheme.MUTED))
         header.addView(titleCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         root.addView(header)
 
         val isGrupetto = AppCatalog.isGrupettoPackage(app.packageName)
 
-        if (replacements.isNotEmpty()) {
-            val replaceBtn = bigDialogRowButton(
-                activity,
-                "Replace with another app  →",
-                StudioTheme.CARD_TOP,
-                StudioTheme.WHITE,
-                StudioTheme.PURPLE,
-            ) {
-                dialog.dismiss()
-                if (isGrupetto) {
-                    showConfirmGrupettoChange(activity, actionLabel = "Replace Grupetto") {
-                        showReplaceAppPicker(activity, app, replacements, onReplace)
+        for (action in actions) {
+            when (action) {
+                QuickAction.CHANGE_MAIN_CARD -> {
+                    val btn = bigDialogRowButton(
+                        activity,
+                        "Change main card…",
+                        StudioTheme.CARD_TOP,
+                        StudioTheme.WHITE,
+                        StudioTheme.PURPLE,
+                    ) {
+                        dialog.dismiss()
+                        onAction(action)
                     }
-                } else {
-                    showReplaceAppPicker(activity, app, replacements, onReplace)
+                    root.addView(
+                        btn,
+                        LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, StudioTheme.dp(activity, 64)).apply {
+                            bottomMargin = StudioTheme.dp(activity, 12)
+                        },
+                    )
+                }
+
+                QuickAction.REPLACE -> {
+                    val btn = bigDialogRowButton(
+                        activity,
+                        "Replace with another app…",
+                        StudioTheme.CARD_TOP,
+                        StudioTheme.WHITE,
+                        StudioTheme.PURPLE,
+                    ) {
+                        dialog.dismiss()
+                        if (isGrupetto) {
+                            showConfirmGrupettoChange(activity, actionLabel = "Replace Grupetto") {
+                                onAction(action)
+                            }
+                        } else {
+                            onAction(action)
+                        }
+                    }
+                    root.addView(
+                        btn,
+                        LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, StudioTheme.dp(activity, 64)).apply {
+                            bottomMargin = StudioTheme.dp(activity, 12)
+                        },
+                    )
+                }
+
+                QuickAction.ADD_TO_HOME -> {
+                    val btn = bigDialogRowButton(
+                        activity,
+                        "Add to Home",
+                        StudioTheme.CARD_TOP,
+                        StudioTheme.WHITE,
+                        StudioTheme.PURPLE,
+                    ) {
+                        dialog.dismiss()
+                        onAction(action)
+                    }
+                    root.addView(
+                        btn,
+                        LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, StudioTheme.dp(activity, 64)).apply {
+                            bottomMargin = StudioTheme.dp(activity, 12)
+                        },
+                    )
+                }
+
+                QuickAction.REMOVE -> {
+                    val btn = bigDialogRowButton(
+                        activity,
+                        "Remove from Home",
+                        StudioTheme.TOOL_TOP,
+                        StudioTheme.RED,
+                        StudioTheme.TOOL_STROKE,
+                    ) {
+                        dialog.dismiss()
+                        if (isGrupetto) {
+                            showConfirmGrupettoChange(activity, actionLabel = "Remove Grupetto") {
+                                onAction(action)
+                            }
+                        } else {
+                            onAction(action)
+                        }
+                    }
+                    root.addView(
+                        btn,
+                        LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, StudioTheme.dp(activity, 64)).apply {
+                            bottomMargin = StudioTheme.dp(activity, 12)
+                        },
+                    )
+                }
+
+                QuickAction.CUSTOMIZE -> {
+                    val btn = bigDialogRowButton(
+                        activity,
+                        "Customize Home…",
+                        StudioTheme.CARD_TOP,
+                        StudioTheme.SUBTITLE,
+                        StudioTheme.CARD_STROKE,
+                    ) {
+                        dialog.dismiss()
+                        onAction(action)
+                    }
+                    root.addView(
+                        btn,
+                        LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, StudioTheme.dp(activity, 60)).apply {
+                            bottomMargin = StudioTheme.dp(activity, 12)
+                        },
+                    )
+                }
+
+                QuickAction.APP_SETTINGS -> {
+                    val divider = View(activity).apply {
+                        setBackgroundColor(StudioTheme.TOOL_STROKE)
+                    }
+                    root.addView(
+                        divider,
+                        LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, StudioTheme.dp(activity, 1)).apply {
+                            topMargin = StudioTheme.dp(activity, 2)
+                            bottomMargin = StudioTheme.dp(activity, 12)
+                        },
+                    )
+                    val settingsRow = StudioTheme.column(activity).apply {
+                        gravity = Gravity.CENTER
+                        minimumHeight = StudioTheme.dp(activity, 52)
+                        background = StudioTheme.surface(
+                            activity,
+                            StudioTheme.TOOL_TOP,
+                            StudioTheme.BG_BOT,
+                            StudioTheme.TOOL_STROKE,
+                            16,
+                        )
+                        setPadding(
+                            StudioTheme.dp(activity, 20),
+                            StudioTheme.dp(activity, 10),
+                            StudioTheme.dp(activity, 20),
+                            StudioTheme.dp(activity, 10),
+                        )
+                        addView(
+                            StudioTheme.label(activity, "Android app settings…", 16f, StudioTheme.MUTED, bold = true).apply {
+                                gravity = Gravity.CENTER
+                            },
+                        )
+                        addView(
+                            StudioTheme.label(activity, "Advanced: Force stop, permissions, storage", 12.5f, StudioTheme.MUTED).apply {
+                                gravity = Gravity.CENTER
+                                alpha = 0.85f
+                                setPadding(0, StudioTheme.dp(activity, 2), 0, 0)
+                            },
+                        )
+                        StudioTheme.bindTouch(activity, this, 16) {
+                            dialog.dismiss()
+                            onAction(action)
+                        }
+                    }
+                    root.addView(
+                        settingsRow,
+                        LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                            bottomMargin = StudioTheme.dp(activity, 12)
+                        },
+                    )
                 }
             }
-            root.addView(
-                replaceBtn,
-                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, StudioTheme.dp(activity, 66)).apply {
-                    bottomMargin = StudioTheme.dp(activity, 12)
-                },
-            )
         }
-
-        val appInfoBtn = bigDialogRowButton(
-            activity,
-            "App info  →",
-            StudioTheme.CARD_TOP,
-            StudioTheme.SUBTITLE,
-            StudioTheme.CARD_STROKE,
-        ) {
-            dialog.dismiss()
-            onAppInfo()
-        }
-        root.addView(
-            appInfoBtn,
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, StudioTheme.dp(activity, 62)).apply {
-                bottomMargin = StudioTheme.dp(activity, 12)
-            },
-        )
-
-        val removeBtn = bigDialogRowButton(
-            activity,
-            "Remove from Home",
-            StudioTheme.TOOL_TOP,
-            StudioTheme.RED,
-            StudioTheme.TOOL_STROKE,
-        ) {
-            dialog.dismiss()
-            if (isGrupetto) {
-                showConfirmGrupettoChange(activity, actionLabel = "Remove Grupetto") {
-                    onRemove()
-                }
-            } else {
-                onRemove()
-            }
-        }
-        root.addView(
-            removeBtn,
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, StudioTheme.dp(activity, 66)).apply {
-                bottomMargin = StudioTheme.dp(activity, 12)
-            },
-        )
 
         val cancelBtn = bigDialogRowButton(
             activity,
@@ -1092,7 +1192,7 @@ object StudioDialogs {
         ) { dialog.dismiss() }
         root.addView(
             cancelBtn,
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, StudioTheme.dp(activity, 58)),
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, StudioTheme.dp(activity, 56)),
         )
 
         dialog.setContentView(root)
@@ -1170,60 +1270,235 @@ object StudioDialogs {
         dialog.show()
     }
 
-    private fun showReplaceAppPicker(
+    fun showSlotAppPicker(
         activity: Activity,
-        currentApp: InstalledApp,
+        title: String,
+        subtitle: String,
         candidates: List<InstalledApp>,
+        currentPackage: String? = null,
+        onHomePackages: Set<String> = emptySet(),
+        showRemove: Boolean = false,
         onPick: (InstalledApp) -> Unit,
+        onRemove: (() -> Unit)? = null,
     ) {
         createModal(
             activity,
-            "Replace ${currentApp.label}",
-            "Pick an app to take this spot on Home",
-            0.76f,
+            title,
+            subtitle,
+            0.78f,
         ) { dialog, body ->
-            val cols = 3
-            candidates.chunked(cols).forEach { chunk ->
-                val row = StudioTheme.row(activity)
-                for (i in 0 until cols) {
-                    val lp = LinearLayout.LayoutParams(0, StudioTheme.dp(activity, 82), 1f).apply {
-                        if (i > 0) leftMargin = StudioTheme.dp(activity, 14)
-                        bottomMargin = StudioTheme.dp(activity, 12)
+            if (candidates.isEmpty()) {
+                body.addView(
+                    StudioTheme.label(activity, "No other apps installed to pick from.", 17f, StudioTheme.MUTED).apply {
+                        setPadding(0, StudioTheme.dp(activity, 12), 0, StudioTheme.dp(activity, 12))
+                    },
+                )
+            } else {
+                val cols = 3
+                candidates.chunked(cols).forEach { chunk ->
+                    val row = StudioTheme.row(activity)
+                    for (i in 0 until cols) {
+                        val lp = LinearLayout.LayoutParams(0, StudioTheme.dp(activity, 88), 1f).apply {
+                            if (i > 0) leftMargin = StudioTheme.dp(activity, 14)
+                            bottomMargin = StudioTheme.dp(activity, 12)
+                        }
+                        if (i < chunk.size) {
+                            val app = chunk[i]
+                            val isCurrent = app.packageName == currentPackage
+                            val isOnHome = !isCurrent && app.packageName in onHomePackages
+                            val strokeColor = if (isCurrent) StudioTheme.YELLOW else StudioTheme.CARD_STROKE
+                            val tile = StudioTheme.row(activity).apply {
+                                background = StudioTheme.surface(
+                                    activity,
+                                    if (isCurrent) StudioTheme.HERO_TOP else StudioTheme.CARD_TOP,
+                                    StudioTheme.CARD_BOT,
+                                    strokeColor,
+                                    20,
+                                    strokeDp = if (isCurrent) 2 else 1,
+                                )
+                                setPadding(StudioTheme.dp(activity, 18), 0, StudioTheme.dp(activity, 16), 0)
+                            }
+                            if (app.icon != null) {
+                                tile.addView(
+                                    ImageView(activity).apply { setImageDrawable(app.icon) },
+                                    LinearLayout.LayoutParams(StudioTheme.dp(activity, 40), StudioTheme.dp(activity, 40)).apply {
+                                        rightMargin = StudioTheme.dp(activity, 12)
+                                    },
+                                )
+                            }
+                            val textCol = StudioTheme.column(activity)
+                            textCol.addView(
+                                StudioTheme.label(
+                                    activity,
+                                    app.label,
+                                    18f,
+                                    if (isCurrent) StudioTheme.YELLOW else app.accentColor,
+                                    bold = true,
+                                    singleLine = true,
+                                ),
+                            )
+                            val badgeText = when {
+                                isCurrent -> "Current"
+                                isOnHome -> "On Home · swaps"
+                                else -> null
+                            }
+                            if (badgeText != null) {
+                                textCol.addView(
+                                    StudioTheme.label(
+                                        activity,
+                                        badgeText,
+                                        12.5f,
+                                        if (isCurrent) StudioTheme.YELLOW else StudioTheme.LAVENDER,
+                                        singleLine = true,
+                                    ).apply { setPadding(0, StudioTheme.dp(activity, 2), 0, 0) },
+                                )
+                            }
+                            tile.addView(textCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                            StudioTheme.bindTouch(activity, tile, 20) {
+                                dialog.dismiss()
+                                if (!isCurrent) onPick(app)
+                            }
+                            row.addView(tile, lp)
+                        } else {
+                            row.addView(View(activity), lp)
+                        }
                     }
-                    if (i < chunk.size) {
-                        val app = chunk[i]
-                        val tile = StudioTheme.row(activity).apply {
-                            background = StudioTheme.surface(
-                                activity,
-                                StudioTheme.CARD_TOP,
-                                StudioTheme.CARD_BOT,
-                                StudioTheme.CARD_STROKE,
-                                20,
-                            )
-                            setPadding(StudioTheme.dp(activity, 18), 0, StudioTheme.dp(activity, 16), 0)
+                    body.addView(row)
+                }
+            }
+
+            if (showRemove && onRemove != null) {
+                val divider = View(activity).apply {
+                    setBackgroundColor(StudioTheme.TOOL_STROKE)
+                }
+                body.addView(
+                    divider,
+                    LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, StudioTheme.dp(activity, 1)).apply {
+                        topMargin = StudioTheme.dp(activity, 8)
+                        bottomMargin = StudioTheme.dp(activity, 14)
+                    },
+                )
+                val isGrupetto = currentPackage != null && AppCatalog.isGrupettoPackage(currentPackage)
+                val removeBtn = bigDialogRowButton(
+                    activity,
+                    "Remove from Home",
+                    StudioTheme.TOOL_TOP,
+                    StudioTheme.RED,
+                    StudioTheme.TOOL_STROKE,
+                ) {
+                    dialog.dismiss()
+                    if (isGrupetto) {
+                        showConfirmGrupettoChange(activity, actionLabel = "Remove Grupetto") {
+                            onRemove()
                         }
-                        if (app.icon != null) {
-                            tile.addView(
-                                ImageView(activity).apply { setImageDrawable(app.icon) },
-                                LinearLayout.LayoutParams(StudioTheme.dp(activity, 40), StudioTheme.dp(activity, 40)).apply {
-                                    rightMargin = StudioTheme.dp(activity, 12)
-                                },
-                            )
-                        }
-                        tile.addView(
-                            StudioTheme.label(activity, app.label, 20f, app.accentColor, bold = true, singleLine = true),
-                            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
-                        )
-                        StudioTheme.bindTouch(activity, tile, 20) {
-                            dialog.dismiss()
-                            onPick(app)
-                        }
-                        row.addView(tile, lp)
                     } else {
-                        row.addView(View(activity), lp)
+                        onRemove()
                     }
                 }
-                body.addView(row)
+                body.addView(
+                    removeBtn,
+                    LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, StudioTheme.dp(activity, 60)),
+                )
+            }
+        }
+    }
+
+    fun showHeroPicker(
+        activity: Activity,
+        candidates: List<InstalledApp>,
+        selectedHeroPackage: String?,
+        onPick: (String?) -> Unit,
+    ) {
+        createModal(
+            activity,
+            "Change main card",
+            "Choose your main card app, or pick Automatic.",
+            0.58f,
+        ) { dialog, body ->
+            fun addRow(
+                label: String,
+                meta: String,
+                icon: android.graphics.drawable.Drawable?,
+                selected: Boolean,
+                onClick: () -> Unit,
+            ) {
+                val row = StudioTheme.row(activity).apply {
+                    background = StudioTheme.surface(
+                        activity,
+                        if (selected) StudioTheme.HERO_TOP else StudioTheme.CARD_TOP,
+                        StudioTheme.CARD_BOT,
+                        if (selected) StudioTheme.YELLOW else StudioTheme.CARD_STROKE,
+                        16,
+                        strokeDp = if (selected) 2 else 1,
+                    )
+                    setPadding(
+                        StudioTheme.dp(activity, 18),
+                        StudioTheme.dp(activity, 14),
+                        StudioTheme.dp(activity, 18),
+                        StudioTheme.dp(activity, 14),
+                    )
+                }
+                if (icon != null) {
+                    row.addView(
+                        ImageView(activity).apply { setImageDrawable(icon) },
+                        LinearLayout.LayoutParams(StudioTheme.dp(activity, 34), StudioTheme.dp(activity, 34)).apply {
+                            rightMargin = StudioTheme.dp(activity, 14)
+                        },
+                    )
+                }
+                row.addView(
+                    StudioTheme.label(
+                        activity,
+                        label,
+                        18f,
+                        if (selected) StudioTheme.YELLOW else StudioTheme.WHITE,
+                        bold = true,
+                        singleLine = true,
+                    ),
+                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+                )
+                row.addView(
+                    StudioTheme.label(
+                        activity,
+                        if (selected) "✓  Selected" else meta,
+                        14f,
+                        if (selected) StudioTheme.YELLOW else StudioTheme.MUTED,
+                        bold = selected,
+                        singleLine = true,
+                    ),
+                )
+                StudioTheme.bindTouch(activity, row, 16) {
+                    dialog.dismiss()
+                    onClick()
+                }
+                body.addView(
+                    row,
+                    LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                        bottomMargin = StudioTheme.dp(activity, 10)
+                    },
+                )
+            }
+
+            addRow(
+                label = "✨  Automatic",
+                meta = "Default",
+                icon = null,
+                selected = selectedHeroPackage == null,
+            ) { onPick(null) }
+
+            for (app in candidates) {
+                val isSelected = selectedHeroPackage != null && (
+                    selectedHeroPackage == app.packageName ||
+                        (AppCatalog.isOpenRidePackage(selectedHeroPackage) && AppCatalog.isOpenRidePackage(app.packageName))
+                    )
+                val displayLabel = if (AppCatalog.isOpenRidePackage(app.packageName)) "OpenRide" else app.label
+                val meta = app.subtitle ?: app.category.title
+                addRow(
+                    label = displayLabel,
+                    meta = meta,
+                    icon = app.icon,
+                    selected = isSelected,
+                ) { onPick(app.packageName) }
             }
         }
     }

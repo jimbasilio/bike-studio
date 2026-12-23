@@ -232,9 +232,9 @@ object AppCatalog {
         val subtitle = when {
             isOpenRide -> "Guided classes with live ride stats"
             isGrupetto -> "Live ride stats & watch/sensor bridge"
-            isExplicitPin -> "Pinned as your primary app"
+            isExplicitPin -> "Pinned to your main card"
             app.category == AppCategory.RIDE -> "Ready to ride"
-            else -> app.subtitle ?: "Your primary app"
+            else -> app.subtitle ?: "Your main card"
         }
         val cta = when {
             isOpenRide -> "Take a Class  →"

@@ -51,7 +51,7 @@ Test across these three mindsets whenever running observed sessions (include var
 | **Touch accuracy** | ≥9 of 10 intended taps succeed on the first try for Home, top bar, and modal controls. |
 | **Legibility** | Critical labels, numbers, and warnings are readable from seated riding distance. |
 | **Glanceability** | Rider identifies the primary ride action within 5 seconds. |
-| **Accidental input** | Double taps, slight finger drift, and unintended long presses cause zero destructive changes. |
+| **Accidental input** | Double taps, slight finger drift, and unintended long presses — including a resting hand on the main card mid-ride — cause zero destructive changes. |
 | **Status recognition** | Ready / warning / action-needed states are distinguishable by text + icon, not color alone. |
 | **Overlay clearance** | Video controls, navigation, and floating metrics remain reachable when shown together. |
 
@@ -141,7 +141,7 @@ Test across these three mindsets whenever running observed sessions (include var
 ### F13 — "I'm Lost — Get Me Out of Here" (Universal Escape)
 - **Test:** Drop the rider into Android Settings, Aurora Store, an installer prompt, an unfamiliar dialog, a frozen third-party app, and the Restore Peloton dialog.
 - **Rider task:** *"Get back to your bike home screen without changing anything."*
-- **Pass criteria:** Rider reliably escapes back to recognizable Bike Studio Home without accidentally completing a restore or altering system settings.
+- **Pass criteria:** Rider reliably escapes back to recognizable Bike Studio Home without accidentally completing a restore or altering system settings. Opening **Android app settings…** from the options menu and pressing Back returns cleanly to Bike Studio Home.
 
 ### F14 — Customizing the Home Screen (Invariants & Recovery)
 - **Rider task:** *"Someone rearranged your Home screen. Put Netflix back where you can easily reach it."*
@@ -149,7 +149,7 @@ Test across these three mindsets whenever running observed sessions (include var
   - Cancel restores the exact prior layout; Home/Back during editing behaves predictably.
   - Switching between 3 and 5 favorites preserves selections; saved layout survives sleep & reboot.
   - Uninstalling a pinned app (or primary Hero app) falls back cleanly with zero broken tiles.
-  - Accidental long-press is easy to dismiss; **All Apps** always remains reachable.
+  - Long-press on the main card, a Home tile, or an All Apps tile opens the same Bike Studio options sheet; no long-press ever opens an Android system screen directly. Cancel or tapping outside returns with no change, picking an app already on Home swaps their spots automatically, Replace / Change main card / Remove all offer Undo, and **All Apps** always remains reachable.
 
 ### F15 — Low Storage Resolution (End-to-End)
 - **Rider task:** *"The bike says it is running low on space. Free up enough room to update your riding app without losing anything important."*
@@ -194,11 +194,11 @@ Record real device coverage for every release — **never infer a pass** for unt
 
 ## Appendix A — Static Copy & Hygiene Check (Pre-Release)
 
-Verify no rider-facing UI string leaks developer jargon (`adb`, `pm `, `HTTP`, `API`, `GitHub`, `APK`, `changelog`, `Plugin UI`) outside intentional collapsed **Show computer instructions** disclosures or internal constants:
+Verify no rider-facing UI string leaks developer jargon (`adb`, `pm `, `HTTP`, `API`, `GitHub`, `APK`, `changelog`, `Plugin UI`) outside intentional collapsed **Show computer instructions** disclosures or internal constants, and that Home surfaces do not use `"App info"` or `"primary app"`:
 
 ```bash
-grep -rnE '"[^"]*(adb |pm |HTTP|API |GitHub|APK|changelog|Plugin UI)' app/src/main/java \
-  | grep -vE 'api\.github|USER_AGENT|fullChangelogRegex|command = '
+grep -rnE '"[^"]*(adb |pm |HTTP|API |GitHub|APK|changelog|Plugin UI|App info|primary app)' app/src/main/java \
+  | grep -vE 'api\.github|USER_AGENT|fullChangelogRegex|command = |openIntent\('
 ```
 
 *(Also confirm README screenshots in `docs/images/` match the build tag being tested so documentation never contradicts the live UI.)*

@@ -9,6 +9,7 @@ import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -46,6 +47,7 @@ object StudioTheme {
     const val WHITE = 0xfff7f4fa.toInt()
     const val SUBTITLE = 0xffd6cbe6.toInt()
     const val MUTED = 0xffb4a9c4.toInt()
+    const val VERSION_LABEL = 0xb8c9b6ea.toInt() // LAVENDER at 72% opacity
 
     // Keeps Home controls clear of a docked bottom Grupetto HUD even when expanded.
     const val BOTTOM_HUD_CLEARANCE_DP = 152
@@ -123,8 +125,26 @@ object StudioTheme {
         view.setOnClickListener { onClick() }
     }
 
-    fun bindLongPress(view: View, onLongClick: () -> Unit) {
+    fun bindLongPress(
+        view: View,
+        a11yLabel: String = "Show options",
+        onLongClick: () -> Unit,
+    ) {
         view.isLongClickable = true
+        view.accessibilityDelegate = object : View.AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(
+                host: View,
+                info: AccessibilityNodeInfo,
+            ) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.addAction(
+                    AccessibilityNodeInfo.AccessibilityAction(
+                        AccessibilityNodeInfo.ACTION_LONG_CLICK,
+                        a11yLabel,
+                    ),
+                )
+            }
+        }
         view.setOnLongClickListener {
             it.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
             onLongClick()
