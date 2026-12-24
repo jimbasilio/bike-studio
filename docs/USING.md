@@ -123,7 +123,7 @@ Grupetto also has its own floating numbers. If you use both apps, shrink Grupett
 
 Grupetto broadcasts the bike's numbers, but your watch won't pick them up by itself. With Grupetto open on the bike, choose one:
 
-- **[Bike Studio Watch](https://github.com/jimbasilio/bike-studio-watch):** our own watch app, made for this. It shows power, cadence and heart rate on your wrist, sends your heart rate back to the bike, and saves the ride to Apple Fitness. **It isn't in the App Store yet:** you need a Mac with Xcode and a paid Apple Developer account to install it.
+- **[Bike Studio Watch](https://github.com/jimbasilio/bike-studio-watch):** our own watch app, made for this. It shows power, cadence and heart rate on your wrist, sends your heart rate back to the bike, and saves the ride to Apple Fitness. **It isn't in the App Store yet:** you install it from a Mac with Xcode. A free Apple account works, but you have to reinstall the app every 7 days.
 - **Apple's Workout app:** needs watchOS 10 or newer. On the watch, open **Settings → Bluetooth**, pair the bike, then start an **Indoor Cycle** workout. Results are mixed: [one rider got correct power and cadence but the wrong speed, and another saw no power at all](https://github.com/doudar/grupetto/issues/17).
 - **Another app from the App Store:** some watch apps, such as the free [CaPowHr](https://apps.apple.com/us/app/capowhr/id6753906103), read indoor bikes over Bluetooth. We haven't tried it with Grupetto.
 
