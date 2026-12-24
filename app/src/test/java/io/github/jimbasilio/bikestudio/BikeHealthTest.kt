@@ -167,6 +167,48 @@ class BikeHealthTest {
     }
 
     @Test
+    fun `shows and stats goal accepts OpenRide without Grupetto and only suggests what is missing`() {
+        val none = BikeHealthReport(
+            guardState = GuardState.PROTECTED,
+            isDefaultHome = true,
+            currentHomePackage = "io.github.jimbasilio.bikestudio",
+            pelotonActivityInstalled = true,
+            pelotonActivityDisabled = true,
+            pelotonPluginDisabled = false,
+            openRideInstalled = false,
+            openRideVersion = null,
+            openRideBetaInstalled = false,
+            openRideBetaVersion = null,
+            grupettoInstalled = false,
+            grupettoBetaInstalled = false,
+            afferFreeInstalled = false,
+            afferFreeVersion = null,
+            storage = StorageStatus(920, 4096, StorageLevel.HEALTHY),
+        )
+        val current = none.copy(openRideInstalled = true, openRideVersion = "1.6.0-real")
+        val old = none.copy(openRideInstalled = true, openRideVersion = "1.3.0-real")
+
+        fun shows(report: BikeHealthReport, apiLevel: Int = 29) =
+            BikeHealth.evaluateGoal(RiderGoal.WATCH_AND_STATS, report, apiLevel)
+
+        assertTrue(shows(current).ready)
+        assertTrue(shows(none.copy(openRideInstalled = true, openRideVersion = "1.4.0-real")).ready)
+        assertTrue(shows(none.copy(openRideBetaInstalled = true, openRideBetaVersion = "1.6.0-rc.4")).ready)
+        assertTrue(shows(none.copy(grupettoInstalled = true), apiLevel = 24).ready)
+        assertTrue(shows(old.copy(grupettoInstalled = true)).ready)
+
+        assertFalse(shows(old).ready)
+        assertEquals("Update OpenRide", shows(old).statusLabel)
+        assertEquals("Install OpenRide", shows(none).statusLabel)
+        assertEquals("Install Grupetto", shows(none, apiLevel = 28).statusLabel)
+
+        // Watches and Zwift still need Grupetto, even with OpenRide installed.
+        val watch = BikeHealth.evaluateGoal(RiderGoal.WATCH_OR_ZWIFT, current, apiLevel = 29)
+        assertFalse(watch.ready)
+        assertEquals("Install Grupetto", watch.statusLabel)
+    }
+
+    @Test
     fun `apk signature continuity check rejects mismatched certs and accepts matching or rotation history`() {
         assertTrue(ApkInstaller.signaturesMatch(setOf("aaa"), setOf("aaa")))
         assertTrue(ApkInstaller.signaturesMatch(setOf("aaa"), setOf("bbb", "aaa")))
