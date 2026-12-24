@@ -3,6 +3,12 @@ set -euo pipefail
 
 # Companion ADB helper for Bike Studio (non-root Peloton Bike / Bike+).
 # Safe, idempotent, supports --dry-run and --json (for humans, OpenPelo, or AI agents).
+#
+# Runs in two places:
+#   - On a Mac or Linux computer. Uses platform-tools/adb in this folder, or adb from PATH.
+#   - On the bike itself, so Windows needs no Bash (keep this file mksh-compatible):
+#       adb push scripts/bikestudio-ctl /data/local/tmp/
+#       adb shell sh /data/local/tmp/bikestudio-ctl doctor
 
 PKG_STUDIO="io.github.jimbasilio.bikestudio"
 PKG_AFFERFREE="org.afferfree"
@@ -28,11 +34,24 @@ Commands:
 EOF
 }
 
+ON_BIKE=0
+ADB="adb"
+LOCAL_ADB="$(dirname "$0")/../platform-tools/adb"
+if [[ -x "$LOCAL_ADB" ]]; then
+  ADB="$LOCAL_ADB"
+elif ! command -v adb >/dev/null 2>&1 && [[ -x /system/bin/getprop ]]; then
+  ON_BIKE=1
+fi
+
 adb_cmd() {
-  if [[ -n "$SERIAL" ]]; then
-    adb -s "$SERIAL" "$@"
+  if [[ "$ON_BIKE" -eq 1 ]]; then
+    # Already on the bike: "adb shell pm ..." is just "pm ...".
+    shift
+    "$@"
+  elif [[ -n "$SERIAL" ]]; then
+    "$ADB" -s "$SERIAL" "$@"
   else
-    adb "$@"
+    "$ADB" "$@"
   fi
 }
 
@@ -41,7 +60,7 @@ pkg_installed() {
 }
 
 pkg_disabled() {
-  adb_cmd shell pm list packages -d 2>/dev/null | tr -d '\r' | grep -qx "package:$1"
+  adb_cmd shell pm list packages -d 2>/dev/null | tr -d '\r' | grep -x "package:$1" >/dev/null
 }
 
 device_api() {
@@ -65,15 +84,19 @@ netflix_pip_supported() {
 
 netflix_pip_disabled() {
   netflix_pip_supported || return 1
-  adb_cmd shell cmd appops get "$PKG_NETFLIX" PICTURE_IN_PICTURE 2>/dev/null | tr -d '\r' | grep -q "ignore"
+  adb_cmd shell cmd appops get "$PKG_NETFLIX" PICTURE_IN_PICTURE 2>/dev/null | tr -d '\r' | grep "ignore" >/dev/null
 }
 
 data_free_mb() {
-  adb_cmd shell df -k /data 2>/dev/null | tr -d '\r' | awk 'NR==2 {printf "%d", $4/1024}' || echo 0
+  adb_cmd shell df -k /data 2>/dev/null | tr -d '\r' | {
+    local avail_kb
+    # Plain shell instead of awk, which Android 7-8 tablets don't have.
+    read -r _ && read -r _ _ _ avail_kb _ && echo $((avail_kb / 1024))
+  } || echo 0
 }
 
 pkg_version() {
-  adb_cmd shell dumpsys package "$1" 2>/dev/null | tr -d '\r' | awk -F= '/versionName=/{print $2; exit}' || true
+  adb_cmd shell dumpsys package "$1" 2>/dev/null | tr -d '\r' | sed -n 's/.*versionName=//p' | head -n1 || true
 }
 
 run_doctor() {
@@ -157,6 +180,10 @@ JSON
 
 run_install() {
   local apk="${1:-}"
+  if [[ "$ON_BIKE" -eq 1 ]]; then
+    echo "Run this from the computer instead: adb install -r <apk>" >&2
+    exit 1
+  fi
   if [[ -z "$apk" || ! -f "$apk" ]]; then
     echo "Error: APK not found: ${apk}" >&2
     exit 1
@@ -276,9 +303,15 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-set -- "${POSITIONAL[@]}"
+set -- ${POSITIONAL[@]+"${POSITIONAL[@]}"}
 CMD="${1:-}"
-shift || true
+[[ $# -gt 0 ]] && shift
+
+if [[ "$ON_BIKE" -eq 0 && -n "$CMD" ]] && ! command -v "$ADB" >/dev/null 2>&1; then
+  echo "Can't find adb. Download Google's platform-tools and unzip it into the bike-studio folder." >&2
+  echo "The steps are in docs/SETUP.md (With a terminal)." >&2
+  exit 1
+fi
 
 case "$CMD" in
   doctor) run_doctor ;;

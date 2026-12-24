@@ -14,18 +14,48 @@ Instead of making a beginner guess which APKs match their Android version or mem
 - **Start over USB** unless the user explicitly confirms Wi-Fi ADB (`<BIKE_IP>:5555`). Turning Wi-Fi ADB on needs its own **Yes** (Step 2B).
 
 ## What a Good Setup Feels Like
-The README promises: plug in one cable, answer a few questions, unplug, ride. Hold yourself to that. Do the work for the rider, say what to tap one step at a time, keep messages short, and don't make them read docs, pick between tools, or run commands. **OpenRide** is the main ride app (classes, live numbers, floating numbers over other apps, heart-rate straps). **Grupetto** connects the bike to other devices: it broadcasts the bike's live power and cadence for Zwift, a bike computer or a watch. An Apple Watch also needs its own app or pairing to read them. Riders with none of those don't need it, except on tablets too old for OpenRide, where it provides the live floating numbers.
+The README promises: plug in one cable, answer a few questions, unplug, ride. It also promises that a normal computer is enough. Hold yourself to that. Do the work for the rider, say what to tap one step at a time, keep messages short, and don't make them read docs, pick between tools, or run commands. **OpenRide** is the main ride app (classes, live numbers, floating numbers over other apps, heart-rate straps). **Grupetto** connects the bike to other devices: it broadcasts the bike's live power and cadence for Zwift, a bike computer or a watch. An Apple Watch also needs its own app or pairing to read them. Riders with none of those don't need it, except on tablets too old for OpenRide, where it provides the live floating numbers.
 
 ---
 
-## Step 1: Verify ADB & USB Connection
+## Step 1: Get Ready & Connect the Bike
 
-1. Check `command -v adb`. If missing, offer to install `android-platform-tools` (`brew install --cask android-platform-tools` on macOS, `winget install Google.PlatformTools` on Windows, or `sudo apt install adb` on Ubuntu/Debian).
-2. Run `adb devices`. If empty or `unauthorized`, walk the rider through:
+### 1A: Work with the computer as it is
+**Assume a normal Mac or Windows PC with no developer tools.** The rider should never have to open a terminal, or install Homebrew, Git, Python, Node, Git Bash or WSL. Mac and Windows 10/11 already have what you need: `curl` and an unzip tool. Find out quietly what's there; don't quiz the rider about it.
+
+1. **This project.** If you're reading this online, download the ZIP. Don't use `git clone`: on a Mac without developer tools, running `git` or `python3` pops up a large Apple install window.
+   - Mac/Linux: `curl -fL -o bike-studio.zip https://github.com/jimbasilio/bike-studio/archive/refs/heads/main.zip && unzip -q bike-studio.zip`
+   - Windows (PowerShell): `curl.exe -fL -o bike-studio.zip https://github.com/jimbasilio/bike-studio/archive/refs/heads/main.zip`, then `Expand-Archive bike-studio.zip -DestinationPath .`
+
+   Work from the `bike-studio-main` folder that makes.
+2. **`adb`, the tool that talks to the bike.** Use the first of these that works:
+   1. One that's already there: `platform-tools/adb` in this folder, or `adb` on the PATH.
+   2. **Google's official download.** It needs no installer and no admin password. Ask first: *"I need one small free tool from Google to talk to your bike. It goes in the Bike Studio folder, under [Google's terms](https://developer.android.com/tools/releases/platform-tools). Okay to download it?"* After a **Yes**, from this folder:
+      - Mac: `curl -fLO https://dl.google.com/android/repository/platform-tools-latest-darwin.zip && unzip -q platform-tools-latest-darwin.zip`
+      - Windows: `curl.exe -fLO https://dl.google.com/android/repository/platform-tools-latest-windows.zip`, then `Expand-Archive platform-tools-latest-windows.zip -DestinationPath .`
+      - Linux: the same as Mac, with `platform-tools-latest-linux.zip`
+   3. **A package manager, only if the computer already has it:** `brew install --cask android-platform-tools`, `winget install --id Google.PlatformTools -e`, or `sudo apt install adb`. Never install a package manager just for this.
+
+**Reading the commands in this playbook:**
+
+| Where it says | Mac / Linux | Windows (PowerShell) |
+|---|---|---|
+| `adb …` | `./platform-tools/adb …` | `.\platform-tools\adb.exe …` |
+| `./scripts/bikestudio-ctl [-s <serial>] <command>` | as written; it finds `platform-tools` itself | the script runs on the bike, so no Bash is needed: `.\platform-tools\adb.exe [-s <serial>] push scripts/bikestudio-ctl /data/local/tmp/` once, then `.\platform-tools\adb.exe [-s <serial>] shell sh /data/local/tmp/bikestudio-ctl <command>` |
+| `./scripts/bikestudio-ctl install <apk>` | as written | `.\platform-tools\adb.exe [-s <serial>] install -r <apk>` |
+| `curl` | `curl` | `curl.exe` (plain `curl` is a different command in PowerShell) |
+| checking a SHA-256 | `shasum -a 256 <file>` (Linux: `sha256sum`) | `Get-FileHash <file>`, and compare it with the published value (upper/lower case doesn't matter) |
+
+If a tool is missing or a command fails, find another way with what the computer has. Don't hand the problem to the rider.
+
+### 1B: Connect
+1. Run `adb devices`. If empty or `unauthorized`, walk the rider through:
    - On the bike: **Settings → Device Settings → System → About Tablet** → tap **Build Number** 7 times.
    - **System → Developer Options** → turn on **USB Debugging**.
    - Plug in a **data-capable** USB cable (Bike+: bottom recessed USB-C port; **leave the middle power/sensor cable plugged in**) and tap **Always allow → Allow** on the bike screen.
-3. If multiple ADB devices appear, pass `-s <serial>` to every command below.
+2. **Still empty?** Try a different cable first, since many only charge. Then a different port on the computer, and USB Debugging off and on.
+3. **Still empty on Windows?** It may need a driver. Check for one in **Settings → Windows Update → Advanced options → Optional updates**. If there's none, offer Google's USB driver (`https://dl.google.com/android/repository/latest_usb_driver_windows.zip`) and, after a **Yes**, walk them through Device Manager one tap at a time using [Google's steps](https://developer.android.com/studio/run/win-usb). Windows asks for permission; the rider approves that. Macs don't need a driver.
+4. If multiple ADB devices appear, pass `-s <serial>` to every command below.
 
 ---
 
@@ -174,14 +204,14 @@ Riders can also do this on the bike without you: **Music → YouTube Music** in 
    curl -fLO https://github.com/MetrolistGroup/Metrolist/releases/latest/download/SHA256SUMS
    grep ' .*Metrolist\.apk$' SHA256SUMS | shasum -a 256 -c -
    ```
-   Continue only if it prints `Metrolist.apk: OK` (on Linux, use `sha256sum -c -`).
+   Continue only if it prints `Metrolist.apk: OK` (on Linux, use `sha256sum -c -`; on Windows, compare `Get-FileHash Metrolist.apk` with the `Metrolist.apk` line in `SHA256SUMS`).
 2. **Install it:** `adb [-s <serial>] install -r Metrolist.apk`
 3. **Open it for them:** `adb [-s <serial>] shell monkey -p com.metrolist.music -c android.intent.category.LAUNCHER 1`
 4. **Have the rider finish the whole welcome setup** (*Step 1 of 6*, starting with **Begin setup**). It covers things like language, optional crash reports and notifications. **Don't let them stop partway:** until it's finished, Metrolist keeps its music service off, so OpenRide can't find it.
 5. **Signing in is optional.** They can start listening right away, or sign in to see their own YouTube Music library. They do this themselves; never ask for their password.
 6. **Check it's ready:** this should list `com.metrolist.music`:
    ```bash
-   adb [-s <serial>] shell cmd package query-services -a android.media.browse.MediaBrowserService | grep com.metrolist.music
+   adb [-s <serial>] shell "cmd package query-services -a android.media.browse.MediaBrowserService | grep com.metrolist.music"
    ```
 7. **Come back to it after Steps 5 and 6:** once Bike Studio is Home, have them press **Home**, tap **Music**, pick **Metrolist** and start a song. Then offer music controls (the optional section after Step 6). Once those are on, press **Home** and check the song shows at the top.
 
@@ -191,7 +221,7 @@ adb [-s <serial>] shell appops set com.metrolist.music REQUEST_INSTALL_PACKAGES 
 ```
 To undo, set it back to `default`. Show the rider where updates live: in Metrolist, tap the profile picture, then **Settings → Updates**. Android still asks them to confirm each one.
 
-**If Metrolist was already installed**, check whether it can update itself: `adb [-s <serial>] shell dumpsys package com.metrolist.music | grep REQUEST_INSTALL_PACKAGES`. If that prints nothing, it's the `Metrolist-foss.apk` version, which can't. Offer to install `Metrolist.apk` over it with `install -r`. It's signed with the same key, so their library and sign-in stay. The differences are the updater and optional crash reports.
+**If Metrolist was already installed**, check whether it can update itself: `adb [-s <serial>] shell "dumpsys package com.metrolist.music | grep REQUEST_INSTALL_PACKAGES"`. If that prints nothing, it's the `Metrolist-foss.apk` version, which can't. Offer to install `Metrolist.apk` over it with `install -r`. It's signed with the same key, so their library and sign-in stay. The differences are the updater and optional crash reports.
 
 ---
 

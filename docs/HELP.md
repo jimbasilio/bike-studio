@@ -34,7 +34,7 @@ Peloton Bike and Bike+ tablets have a modest amount of usable app storage (~4 GB
 Nothing in Bike Studio roots your tablet or deletes Peloton's software. You can switch back to the original Peloton Home screen anytime:
 
 - **Right on the bike (no computer needed):** Open **Bike Status** in the top bar and scroll to **Restore Original Peloton Home (2 Steps)**. Step 1 opens Peloton's App Info screen where you tap **Enable**; Step 2 opens Android's Home picker where you pick **Peloton → Always**.
-- **From a computer (1 command, Bash + cloned repo):**
+- **From a computer:** run the [helper command](SETUP.md#run-a-helper-command) `restore`. On a Mac:
   ```bash
   ./scripts/bikestudio-ctl restore
   ```

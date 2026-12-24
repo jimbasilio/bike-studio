@@ -91,7 +91,7 @@ Some apps need Google Play Services and may not run on a Peloton tablet.
 
 ### Netflix
 
-It's often on the bike already, and Bike Studio finds it by itself. If not, get it from Aurora Store. If a small Netflix window stays on screen when you press **Home**, setup's [`protect` step](SETUP.md#stop-pelotons-sign-in-screen-from-coming-back) turns that off. To change only that setting, run this on a computer from the `bike-studio` folder:
+It's often on the bike already, and Bike Studio finds it by itself. If not, get it from Aurora Store. If a small Netflix window stays on screen when you press **Home**, setup's [`protect` step](SETUP.md#stop-pelotons-sign-in-screen-from-coming-back) turns that off. To change only that setting, run the [helper command](SETUP.md#run-a-helper-command) `netflix-pip off` from a computer. On a Mac:
 
 ```bash
 ./scripts/bikestudio-ctl netflix-pip off     # or: on, status

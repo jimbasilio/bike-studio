@@ -17,23 +17,25 @@ Take free classes. Watch Netflix with your numbers on screen. Play your own musi
 
 ## Set it up
 
-You need a computer, a USB cable that carries data, and an AI assistant that runs on your computer, such as Claude Code, Codex or Antigravity. [Which one should I use?](docs/SETUP.md#pick-an-ai-assistant)
+You need a normal Mac or Windows PC, a USB cable that carries data, and an AI app that can work on your computer: Claude, ChatGPT or Google Antigravity. [Which one should I use?](docs/SETUP.md#pick-an-ai-app)
+
+No coding tools needed. If your computer is missing something, the AI gets it for you.
 
 **1. Plug your computer into the bike.** On a Bike+, use the open port at the bottom and leave the middle cable where it is.
 
 ![Back of a Bike+ screen: leave the middle cable plugged in and use the open USB-C port below it](docs/images/bike-plus-usbc.jpg)
 
-**2. Paste this into your AI assistant:**
+**2. Paste this into your AI app:**
 
 ```text
-Set up Bike Studio on my Peloton. Clone https://github.com/jimbasilio/bike-studio, follow its AGENTS.md, and ask me before you change anything.
+Set up Bike Studio on my Peloton. Download and unzip https://github.com/jimbasilio/bike-studio/archive/refs/heads/main.zip, then follow its AGENTS.md. I have a normal computer with no coding tools, so do the technical parts for me. Ask me before you change anything.
 ```
 
 **3. Answer a few questions.** It shows you what to tap, asks how you like to ride and what music you use, then does the rest.
 
 **4. Unplug and ride.** Your assistant can switch to Wi-Fi early on, so you can put the cable away and finish from the bike.
 
-No AI assistant? [Set it up yourself](docs/SETUP.md#set-it-up-without-ai) with a point-and-click app.
+No AI app? [Set it up yourself](docs/SETUP.md#set-it-up-without-ai) with a point-and-click app.
 
 ## Good questions
 
