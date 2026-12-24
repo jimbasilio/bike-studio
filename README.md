@@ -48,8 +48,8 @@ No AI assistant? [Set it up yourself](docs/SETUP.md#set-it-up-without-ai) with a
 **Can I use my Apple Watch, heart rate strap or Zwift?** Yes.
 
 - **Heart rate strap:** pair it right in OpenRide.
-- **Apple Watch:** add [Grupetto](https://github.com/doudar/grupetto), a free app that connects your bike to other devices. Your watch can then record the bike's power and cadence with your workout.
-- **Zwift:** Grupetto connects that too, so pedaling your bike moves your rider.
+- **Zwift:** add [Grupetto](https://github.com/doudar/grupetto), a free app on the bike that connects it to other devices. Pedaling then moves your rider.
+- **Apple Watch:** you need Grupetto on the bike and a way for your watch to read it. [See your options](docs/USING.md#connect-an-apple-watch).
 
 ## More help
 

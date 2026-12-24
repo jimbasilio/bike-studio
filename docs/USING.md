@@ -109,7 +109,8 @@ Google's own YouTube Music app won't sign in without Google Play Services. Rider
 
 | You have | What Grupetto adds |
 |---|---|
-| **Apple Watch or another sports watch** | Your watch can record the bike's power and cadence with your workout. OpenRide can show your watch's heart rate, too. |
+| **Apple Watch** | Your watch can record the bike's power and cadence with your workout. It takes one more step; see [Connect an Apple Watch](#connect-an-apple-watch). |
+| **Another sports watch** | The same, if your watch can pair with Bluetooth or ANT+ power sensors. |
 | **Bike computer** (Garmin, Wahoo) | Your indoor ride shows up on it with power and cadence, like an outdoor ride with sensors. |
 | **Zwift** | Pedaling your bike moves your rider. On a Bike+, Grupetto is also built to let Zwift change the resistance, though we haven't tried that. |
 | **Only a heart rate strap** | Nothing you need. Pair the strap right in OpenRide. |
@@ -117,3 +118,15 @@ Google's own YouTube Music app won't sign in without Google Play Services. Rider
 If you have none of these, you can skip Grupetto. OpenRide already shows your numbers, including on top of Netflix.
 
 Grupetto also has its own floating numbers. If you use both apps, shrink Grupetto's bar so you only see OpenRide's.
+
+### Connect an Apple Watch
+
+Grupetto broadcasts the bike's numbers, but your watch won't pick them up by itself. With Grupetto open on the bike, choose one:
+
+- **[Bike Studio Watch](https://github.com/jimbasilio/bike-studio-watch):** our own watch app, made for this. It shows power, cadence and heart rate on your wrist, sends your heart rate back to the bike, and saves the ride to Apple Fitness. **It isn't in the App Store yet:** you need a Mac with Xcode and a paid Apple Developer account to install it.
+- **Apple's Workout app:** needs watchOS 10 or newer. On the watch, open **Settings → Bluetooth**, pair the bike, then start an **Indoor Cycle** workout. Results are mixed: [one rider got correct power and cadence but the wrong speed, and another saw no power at all](https://github.com/doudar/grupetto/issues/17).
+- **Another app from the App Store:** some watch apps, such as the free [CaPowHr](https://apps.apple.com/us/app/capowhr/id6753906103), read indoor bikes over Bluetooth. We haven't tried it with Grupetto.
+
+Pick one. If you paired the bike in the watch's Bluetooth settings, choose **Forget This Device** there before using Bike Studio Watch.
+
+If you just want heart rate on the bike's screen, a Bluetooth strap paired with OpenRide is the simplest way.
