@@ -286,10 +286,13 @@ object BikeHealth {
                 apiLevel < 29 -> GoalReadiness(goal, ready = false, unsupported = true, statusLabel = "Needs Android 10+")
                 else -> GoalReadiness(goal, ready = false, unsupported = false, statusLabel = "Install OpenRide", missingAppName = "OpenRide")
             }
-            RiderGoal.WATCH_AND_STATS -> if (hasGrupetto) {
-                GoalReadiness(goal, ready = true, unsupported = false, statusLabel = "Ready to watch and ride")
-            } else {
-                GoalReadiness(goal, ready = false, unsupported = false, statusLabel = "Install Grupetto", missingAppName = "Grupetto")
+            RiderGoal.WATCH_AND_STATS -> when {
+                hasGrupetto || openRideFloatsStats(report) ->
+                    GoalReadiness(goal, ready = true, unsupported = false, statusLabel = "Ready to watch and ride")
+                hasOpenRide -> GoalReadiness(goal, ready = false, unsupported = false, statusLabel = "Update OpenRide", missingAppName = "OpenRide")
+                // OpenRide needs Android 10+, so Grupetto covers older tablets.
+                apiLevel < 29 -> GoalReadiness(goal, ready = false, unsupported = false, statusLabel = "Install Grupetto", missingAppName = "Grupetto")
+                else -> GoalReadiness(goal, ready = false, unsupported = false, statusLabel = "Install OpenRide", missingAppName = "OpenRide")
             }
             RiderGoal.WATCH_OR_ZWIFT -> if (hasGrupetto) {
                 GoalReadiness(goal, ready = true, unsupported = false, statusLabel = "Ready to connect")
@@ -298,6 +301,11 @@ object BikeHealth {
             }
         }
     }
+
+    /** OpenRide can float live stats over other apps since 1.4.0. */
+    private fun openRideFloatsStats(report: BikeHealthReport): Boolean =
+        (report.openRideInstalled && AppUpdateEngine.compareVersions(report.openRideVersion, "1.4.0") >= 0) ||
+            (report.openRideBetaInstalled && AppUpdateEngine.compareVersions(report.openRideBetaVersion, "1.4.0") >= 0)
 
     private fun androidVersionLabel(apiLevel: Int): String = when {
         apiLevel >= 33 -> "13+"
