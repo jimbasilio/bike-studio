@@ -1,0 +1,112 @@
+# Using Bike Studio
+
+## Everyday riding
+
+- **Take a class:** tap **Take a Class** to open OpenRide.
+- **Watch something:** start a ride in OpenRide, then press **Home** and open Netflix or another app. Your numbers float on top. The first time, OpenRide asks if you want this; you can change it in **OpenRide → Settings → Display OpenRide in other apps**.
+- **Pair headphones:** tap **Headphones** at the top.
+- **Update your apps:** tap **Updates** at the top. It covers Bike Studio, OpenRide and Grupetto.
+- **Check the bike:** tap **Bike Status** at the top. It turns yellow or red when something needs you, and says what to do.
+- **Sharing the bike?** Everyone sees the same home screen. When you finish, stop your music, disconnect your headphones and press **Home**.
+
+## Make the home screen yours
+
+Tap **Customize** to change any card, or to show up to 5 favorites. You can also press and hold a card to swap or remove it. Everything you've installed is always in **All Apps**.
+
+![Changing the cards on the home screen](images/customize.png)
+
+![All Apps](images/all-apps.png)
+
+## Music
+
+### Which music app?
+
+You only need one. Pick the app for the music service you already use:
+
+| Music app | What it plays | Get it from | On a Peloton |
+|---|---|---|---|
+| **Spotify** | Your Spotify music and podcasts | **Aurora Store** | Installs and opens to its login screen on a Bike+ |
+| **Apple Music** | Your Apple Music subscription and library | **Aurora Store** | OpenRide's makers have tried it on a bike; installing it from Aurora Store hasn't been tested with Bike Studio yet |
+| **Metrolist** | YouTube Music, with no ads | [Bike Studio's **Music** button](#get-metrolist-for-youtube-music) | Works with Home and OpenRide's music controls on a Bike+ |
+
+**Metrolist** is a free, unofficial app for YouTube Music. All of its music comes from YouTube Music. It can import playlists from some other services, but it doesn't play from your Spotify or Apple Music account. You can listen without signing in; sign in to see your own YouTube Music library. See the [heads-up on unofficial YouTube apps](#youtube) before you choose it.
+
+Pandora and SiriusXM are also in Aurora Store. Whichever you pick, [start it from Home](#start-music-from-home) so it carries over to OpenRide.
+
+**To set it up on the bike,** tap **Music** at the top of Home. Bike Studio asks **What do you use for music?** and shows each next step until your song is playing. If you already have a music app, tap **⋯** beside Music, then **Change app → Set up another music app**.
+
+#### Get Metrolist for YouTube Music
+
+Metrolist isn't in Aurora Store, but Bike Studio can install it for you:
+
+1. Tap **Music**, then **YouTube Music**.
+2. If asked, let Bike Studio install apps: turn on the switch, then tap the back arrow at the bottom.
+3. Tap **Install Metrolist**, then **Install** when Android asks. Bike Studio downloads it from Metrolist's official releases and checks the file first.
+4. Tap **Open Metrolist**, then **Begin setup**, and finish all 6 steps. OpenRide can't find Metrolist until you do.
+5. Start a song, then press **Home**. Signing in is optional; it shows your own YouTube Music library.
+
+**Prefer to use a computer?** With the [bike connected](SETUP.md), pick one way, then do steps 4 and 5 (open it from **All Apps**):
+
+- **AI assistant:** say *"I use YouTube Music. Set up Metrolist on my bike."* It follows [AGENTS.md](../AGENTS.md).
+- **OpenPelo:** download **`Metrolist.apk`** from [Metrolist's releases page](https://github.com/MetrolistGroup/Metrolist/releases/latest). In OpenPelo, click **Install local APK** and choose that file.
+- **Terminal:** download the same file, then run `adb install -r Metrolist.apk`.
+
+**Updating it:** Metrolist checks for updates and tells you when there's one. To look yourself, tap your profile picture, then **Settings → Updates**. The first time, Android may ask you to let Metrolist install apps.
+
+Already have `Metrolist-foss.apk`? That version can't update itself. Install `Metrolist.apk` over it from a computer; your library and sign-in stay.
+
+### Start music from Home
+
+1. Tap **Music** beside BIKE STUDIO and pick your music app, or [set one up](#which-music-app). Start a song, then press **Home**.
+2. The first time you come back, Bike Studio asks **Turn on music controls?** Tap **Open settings**, turn on **Bike Studio** and **OpenRide** (tap **Allow** for each), then press **Home**.
+3. Open OpenRide. The same song is already in its player, so you can pause or skip there too.
+
+Android warns that these apps can read notifications because it has no separate switch for music. Bike Studio doesn't read them. You can skip this step: Music still opens your app, and **⋯** (or press and hold Music) brings the setup back anytime.
+
+On Home, use the play/pause and next buttons, or tap the song for more controls and **Change app**. Netflix and YouTube video never appear in Bike Studio's music controls.
+
+## Streaming and other apps
+
+Peloton tablets don't have the Google Play Store, so other apps come from a store that works without it. Most people only need **Aurora Store**.
+
+| On-bike store | Best for | Examples | Tablet requirement |
+|---|---|---|---|
+| **Aurora Store** ([F-Droid](https://f-droid.org/packages/com.aurora.store/)) | Everyday streaming & music apps | Netflix (if not already pre-installed), Spotify, Prime Video, Disney+, Max, Apple Music, Audible, Pandora, SiriusXM | Android 5+ |
+| **Obtainium** ([GitHub Releases](https://github.com/ImranR98/Obtainium/releases)) | Community apps and one-tap GitHub updates | SmartTube (TV-layout YouTube) | Android 8+ |
+| **Droid-ify** ([GitHub Releases](https://github.com/Droid-ify/client/releases)) | Open-source app store on older Android 7 tablets | Aurora Store, Metrolist (via IzzyOnDroid), Firefox | Android 7+ |
+
+Once **Aurora Store**, **Obtainium**, or **Droid-ify** is installed (via OpenPelo, the AI setup wizard, or ADB), Bike Studio's **`+ Get Apps`** button (in **All Apps**) and **`More Apps ↗`** button (in **Updates**) open it in one tap right on the bike with no computer needed.
+
+### First time in Aurora Store
+
+Aurora Store is where you get apps like Spotify. Its first launch asks a few questions:
+
+1. Tap **Next**. Beside **Installer permission**, tap **Grant**, turn on the switch, then tap the back arrow at the bottom. Android's warning about unknown apps is normal.
+2. Beside **External storage access**, tap **Grant**, then **Allow**. Background downloads are optional. Tap **Finish**.
+3. Under **Log in using**, choose **Anonymous**. Free apps work without your Google account. If you see an error, tap **Anonymous** again; it can take a few tries.
+4. If you picked Spotify or Apple Music in Bike Studio, press **Home** and pick it again; this time Aurora opens its page. Otherwise, search for your app; for Spotify, pick **Spotify: Music and Podcasts**. Tap **Install**. Wait for the download, then tap **Install** again when Android asks.
+5. Press **Home**, open your app and sign in with your own account for that service. Music apps are under **Music**; everything else is in **All Apps**. Aurora may still say **Install** even though it worked.
+
+Some apps need Google Play Services and may not run on a Peloton tablet.
+
+### Netflix
+
+It's often on the bike already, and Bike Studio finds it by itself. If not, get it from Aurora Store. If a small Netflix window stays on screen when you press **Home**, setup's [`protect` step](SETUP.md#stop-pelotons-sign-in-screen-from-coming-back) turns that off. To change only that setting, run this on a computer from the `bike-studio` folder:
+
+```bash
+./scripts/bikestudio-ctl netflix-pip off     # or: on, status
+```
+
+### YouTube
+
+Google's own YouTube Music app won't sign in without Google Play Services. Riders usually use [SmartTube](https://github.com/yuliskov/SmartTube/releases) for YouTube and [Metrolist](#get-metrolist-for-youtube-music) for YouTube Music.
+
+> **Heads-up:** SmartTube and Metrolist are unofficial. YouTube changes can occasionally require an app update, and using them may conflict with YouTube's Terms of Service.
+
+## Apple Watch, bike computers and Zwift
+
+Install **Grupetto** from **Updates**. It shares the bike's live power and cadence over Bluetooth, so your watch or bike computer can record them with your workout, and pedaling moves your rider in Zwift. It can also show your watch's heart rate in OpenRide.
+
+A Bluetooth heart rate strap doesn't need it; pair the strap in OpenRide.
+
+Both apps can float numbers over other apps. We suggest keeping OpenRide's and shrinking Grupetto's bar, so you don't have two.
