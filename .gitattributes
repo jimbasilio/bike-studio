@@ -1,0 +1,2 @@
+# The helper script also runs on the bike, where Windows line endings would break it.
+scripts/* text eol=lf

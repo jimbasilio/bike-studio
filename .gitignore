@@ -6,6 +6,7 @@ keystore.properties
 *.jks
 *.p12
 *.keystore
+platform-tools/
 .idea/
 *.iml
 .DS_Store
