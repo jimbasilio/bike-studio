@@ -9,7 +9,7 @@
 
 ## Broadcast Protocols & Sensor Architecture
 
-- **Grupetto** supports Bluetooth FTMS, ANT+, and DirCon broadcast for Zwift, Garmin, Wahoo, and compatible smartwatches.
+- **Grupetto** broadcasts the bike's power, cadence and speed to Zwift, Garmin, Wahoo and compatible smartwatches over Bluetooth (FTMS and power meter), DirCon over Wi-Fi, and ANT+ on tablets that support it. On Bike+, it also accepts resistance and target-power commands from apps such as Zwift.
 - **AfferFree** provides an open-source USB bike sensor driver for newer firmware or multi-app sensor sharing on Android 8+.
 - Bike Studio's read-only Setup Check and `./scripts/bikestudio-ctl doctor` inspect `/data` free space, default `HOME` activity, Peloton package state, and installed companion apps without modifying device state.
 

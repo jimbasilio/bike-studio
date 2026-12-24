@@ -62,7 +62,7 @@ Once it says `connected`, you can unplug. If the bike asks about debugging again
 1. [Turn on USB Debugging](#turn-on-usb-debugging), plug in the bike and open OpenPelo.
 2. Download the latest [Bike Studio release](https://github.com/jimbasilio/bike-studio/releases/latest). In OpenPelo, click **Install local APK** and choose that file.
 3. On the bike, press **Home** and choose **Bike Studio → Always**. If it doesn't ask, open **Settings → Apps → Default apps → Home app**.
-4. In Bike Studio, tap **Updates** and install **OpenRide** (Android 10 or newer). On an older tablet, install **Grupetto** instead.
+4. In Bike Studio, tap **Updates** and install **OpenRide** (Android 10 or newer). OpenRide doesn't run on older tablets, so install **Grupetto** there instead; it floats your live numbers over Netflix and other apps.
 
 You can ride now. Peloton's sign-in screen may still show up when the bike wakes; just press **Home**. To stop it, use the [`protect` command](#stop-pelotons-sign-in-screen-from-coming-back), which does need a terminal.
 

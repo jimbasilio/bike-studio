@@ -45,11 +45,15 @@ No AI assistant? [Set it up yourself](docs/SETUP.md#set-it-up-without-ai) with a
 
 **Will it work on my bike?** It's tested on the Bike+. It's also built for the original Bike's touchscreen, but nobody has confirmed that yet. OpenRide needs Android 10 or newer; your assistant checks before it installs anything.
 
-**Can I use my heart rate strap or Apple Watch?** Yes. A Bluetooth strap pairs right in OpenRide. For an Apple Watch, add the free [Grupetto](https://github.com/doudar/grupetto) app, so your watch can record the bike's power and cadence with your workout. Grupetto also lets you ride in Zwift, where pedaling your bike moves your rider.
+**Can I use my Apple Watch, heart rate strap or Zwift?** Yes.
+
+- **Heart rate strap:** pair it right in OpenRide.
+- **Apple Watch:** add [Grupetto](https://github.com/doudar/grupetto), a free app that connects your bike to other devices. Your watch can then record the bike's power and cadence with your workout.
+- **Zwift:** Grupetto connects that too, so pedaling your bike moves your rider.
 
 ## More help
 
-- [Using Bike Studio](docs/USING.md): music, streaming apps and changing your home screen
+- [Using Bike Studio](docs/USING.md): music, streaming apps, Apple Watch and Zwift, and changing your home screen
 - [Fix a problem](docs/HELP.md): missing numbers, Peloton's screen coming back, storage, going back
 - [Setup details](docs/SETUP.md): cables, Wi-Fi, and setup without AI
 - [Technical details](docs/TECHNICAL.md): tested hardware, security and building from source

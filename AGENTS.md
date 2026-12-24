@@ -14,7 +14,7 @@ Instead of making a beginner guess which APKs match their Android version or mem
 - **Start over USB** unless the user explicitly confirms Wi-Fi ADB (`<BIKE_IP>:5555`). Turning Wi-Fi ADB on needs its own **Yes** (Step 2B).
 
 ## What a Good Setup Feels Like
-The README promises: plug in one cable, answer a few questions, unplug, ride. Hold yourself to that. Do the work for the rider, say what to tap one step at a time, keep messages short, and don't make them read docs, pick between tools, or run commands. **OpenRide** is the main ride app (classes, live numbers, floating numbers over other apps, heart-rate straps). **Grupetto** is an extra for watches, bike computers and Zwift, or the ride app on tablets too old for OpenRide.
+The README promises: plug in one cable, answer a few questions, unplug, ride. Hold yourself to that. Do the work for the rider, say what to tap one step at a time, keep messages short, and don't make them read docs, pick between tools, or run commands. **OpenRide** is the main ride app (classes, live numbers, floating numbers over other apps, heart-rate straps). **Grupetto** connects the bike to other devices: it shares the bike's live power and cadence with an Apple Watch, bike computer or Zwift. Riders with none of those don't need it, except on tablets too old for OpenRide, where it provides the live floating numbers.
 
 ---
 
@@ -83,7 +83,7 @@ Adapt the choices based on `openride_compatible` so riders on Android 7-9 are ne
   - **Standard *(Recommended for Android 7-9)*:** **Bike Studio** + **Grupetto** *(live floating numbers over any app; note calmly that OpenRide requires Android 10+)*.
   - **Minimal:** Just **Bike Studio** *(you can install Grupetto anytime later right on the bike via **Updates**)*.
 
-If they chose Standard on Android 10+, ask one follow-up: *"Do you want an Apple Watch, another sports watch or a bike computer to record your power and cadence, or do you ride in Zwift?"* Default: *No*. If **Yes**, add **Grupetto**, which shares the bike's live numbers with them over Bluetooth. A Bluetooth heart-rate strap alone doesn't need it: it pairs right in OpenRide.
+If they chose Standard on Android 10+, ask one follow-up: *"Do you want an Apple Watch, another sports watch or a bike computer to record your power and cadence, or do you ride in Zwift?"* Default: *No*. If **Yes**, add **Grupetto** and say why: *"Grupetto is a free app that connects your bike to other devices, so your watch can record your power and cadence, or pedaling can move your rider in Zwift."* Mention only what they have. A Bluetooth heart-rate strap alone doesn't need it: it pairs right in OpenRide.
 
 *(Note on **AfferFree**: keep AfferFree conditional and troubleshooting-only, aligned with `docs/HELP.md`. OpenRide and Grupetto both have AfferFree's sensor reader built in, so most bikes don't need the separate app. Do not offer or install AfferFree proactively during Day-0 setup from `doctor` alone; only mention or install it if the rider reports missing numbers / sensor dropouts or Bike Status flags a sensor-sharing warning. Note that Bike Studio's **Updates** only lists AfferFree if it is already installed or if Bike Status detects an older OpenRide sharing sensors with Grupetto.)*
 
@@ -127,7 +127,7 @@ Wait for an explicit **Yes** before proceeding.
 |---|---|---|
 | **Bike Studio** | `https://github.com/jimbasilio/bike-studio/releases` *(or local build)* | `minSdk 24` (Android 7+) |
 | **OpenRide** | `https://github.com/digitalducktape/OpenRide/releases` (`openride-real-*.apk`) | `minSdk 29` (Android 10+) |
-| **Grupetto** | `https://github.com/doudar/grupetto/releases` (`grupetto-*.apk`) | `minSdk 21` (Android 5+) |
+| **Grupetto** | `https://github.com/doudar/grupetto/releases` (`grupetto-*.apk`) | `minSdk 21` (Android 5+); connects a watch, bike computer or Zwift, or shows live numbers where OpenRide can't run |
 | **AfferFree** *(troubleshooting-only)* | `https://github.com/doudar/AfferFree/releases` (`AfferFree-*.apk`) | `minSdk 26` (Android 8+); install only if sensor issues or Bike Status require it |
 | **Aurora Store** *(optional)* | Official F-Droid (`https://f-droid.org/packages/com.aurora.store/`) or AuroraOSS release | Everyday streaming & music apps (`minSdk 21`) |
 | **Obtainium** *(optional)* | `https://github.com/ImranR98/Obtainium/releases` | On-bike GitHub updater (`minSdk 26`) |
@@ -249,7 +249,7 @@ Lead with a concise **Your First Ride** sequence tailored to what you actually i
    - *If OpenRide was installed:* Tap the main ride card on the left (**Take a Class**) to browse free coached classes.
    - *If OpenRide was installed and they want to watch shows:* Start a ride, then press **Home** and open Netflix or another app. OpenRide asks once whether to float their numbers on top; have them say yes. It's also in **OpenRide → Settings → Display OpenRide in other apps**.
    - *If Grupetto was installed without OpenRide:* Open **Grupetto** for live floating numbers over Netflix or other apps.
-   - *If both were installed:* Open **Grupetto** to connect their watch, bike computer or Zwift, and shrink its bar so only OpenRide's numbers show.
+   - *If both were installed:* Open **Grupetto** and help them connect the watch, bike computer or Zwift they named. Then shrink Grupetto's bar so only OpenRide's numbers show.
    - *If Metrolist was installed:* Make sure its 6-step welcome setup is finished (signing in is optional); then **OpenRide → Profile → Music** detects it automatically for the in-ride MiniPlayer.
 4. **Leave the bike ready (household handoff):** When finished riding, stop playback or end the workout, disconnect personal headphones if someone else shares the bike, and tap **Home** so Bike Studio is ready for the next rider.
 

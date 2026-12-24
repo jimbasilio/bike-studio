@@ -105,8 +105,15 @@ Google's own YouTube Music app won't sign in without Google Play Services. Rider
 
 ## Apple Watch, bike computers and Zwift
 
-Install **Grupetto** from **Updates**. It shares the bike's live power and cadence over Bluetooth, so your watch or bike computer can record them with your workout, and pedaling moves your rider in Zwift. It can also show your watch's heart rate in OpenRide.
+**Grupetto** is a free app that connects your bike to other devices. It reads the bike's live numbers and shares them over Bluetooth. Install it from **Updates**, then open it to connect.
 
-A Bluetooth heart rate strap doesn't need it; pair the strap in OpenRide.
+| You have | What Grupetto adds |
+|---|---|
+| **Apple Watch or another sports watch** | Your watch can record the bike's power and cadence with your workout. OpenRide can show your watch's heart rate, too. |
+| **Bike computer** (Garmin, Wahoo) | Your indoor ride shows up on it with power and cadence, like an outdoor ride with sensors. |
+| **Zwift** | Pedaling your bike moves your rider. On a Bike+, Grupetto is also built to let Zwift change the resistance, though we haven't tried that. |
+| **Only a heart rate strap** | Nothing you need. Pair the strap right in OpenRide. |
 
-Both apps can float numbers over other apps. We suggest keeping OpenRide's and shrinking Grupetto's bar, so you don't have two.
+If you have none of these, you can skip Grupetto. OpenRide already shows your numbers, including on top of Netflix.
+
+Grupetto also has its own floating numbers. If you use both apps, shrink Grupetto's bar so you only see OpenRide's.
