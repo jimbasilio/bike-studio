@@ -62,6 +62,10 @@ No AI app? [Set it up yourself](docs/SETUP.md#set-it-up-without-ai) with a point
 
 Stuck? [Open an issue](https://github.com/jimbasilio/bike-studio/issues).
 
+## Support
+
+Bike Studio is free. If it saved you some money or made your rides better, you can [leave a tip on PayPal](https://paypal.me/jimbasilio).
+
 ---
 
 Bike Studio is a free, independent project under the [MIT License](LICENSE). It is **not affiliated with, authorized, or endorsed by Peloton Interactive, Inc.**; "Peloton" is their trademark, used here only to describe the hardware. It comes as-is, without warranty, and you use it at your own risk. Please don't contact Peloton Support about it.
