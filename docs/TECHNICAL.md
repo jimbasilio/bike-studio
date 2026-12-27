@@ -15,9 +15,9 @@
 
 ## Security, Signing & Permissions
 
-- Pure Kotlin + native Android Views with no analytics, no telemetry, and no third-party SDKs (~2.5 MB APK).
-- Uses `INTERNET` and `REQUEST_INSTALL_PACKAGES` strictly for official GitHub Release checks and user-approved APK updates.
-- Verifies APK signing certificates before installing updates so a tampered or mismatched package cannot overwrite an installed app.
+- Pure Kotlin + native Android Views with no analytics, no telemetry, and no third-party SDKs.
+- Permissions: `INTERNET` + `REQUEST_INSTALL_PACKAGES` for official GitHub release checks and user-approved APK installs; `QUERY_ALL_PACKAGES` to list your apps; `POST_NOTIFICATIONS` for update notices; and an optional notification-listener service, used only to read media sessions for the Music controls (it never reads your notifications).
+- Checks the downloaded package name and GitHub's SHA-256 digest when one is published, and compares signing certificates with the installed app when Android provides them. Android itself refuses any update signed with a different key.
 
 ## Building from Source
 
@@ -25,4 +25,7 @@ Requires JDK 17 and the Android SDK (`compileSdk 34`, `minSdk 24`):
 
 ```bash
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+./scripts/bikestudio-ctl [-s <serial>] install app/build/outputs/apk/debug/app-debug.apk
 ```
+
+**Developers only.** A debug build is signed with a different key from the official releases, so that copy can't take updates from **Updates**, and switching it back to a release means uninstalling it (restore Peloton's Home first). Never put one on a rider's bike.

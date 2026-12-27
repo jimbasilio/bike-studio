@@ -571,8 +571,8 @@ object StudioDialogs {
                 banner.addView(
                     computerInstructionsDisclosure(
                         activity = activity,
-                        summary = "Your rides still work normally. To keep Peloton's sign-in screen hidden after sleep, run a quick one-time step from a computer.",
-                        command = "adb shell pm disable-user --user 0 com.peloton.activity",
+                        summary = "Your rides still work normally. To keep Peloton's sign-in screen hidden after sleep, plug in your computer and ask your AI assistant to run Bike Studio's protect step.",
+                        command = "From the bike-studio folder:\n./scripts/bikestudio-ctl protect\n\nWindows: see docs/SETUP.md (Run a helper command)",
                     ),
                     LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                         topMargin = StudioTheme.dp(activity, 10)
@@ -967,7 +967,7 @@ object StudioDialogs {
                 computerInstructionsDisclosure(
                     activity = activity,
                     summary = "Need to restore from a computer instead?",
-                    command = "adb shell pm enable com.peloton.activity && adb shell pm enable com.onepeloton.systempluginui",
+                    command = "From the bike-studio folder:\n./scripts/bikestudio-ctl restore\n\nWindows: see docs/SETUP.md (Run a helper command)",
                 ),
             )
             body.addView(rollbackCard)

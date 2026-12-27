@@ -156,7 +156,7 @@ Test across these three mindsets whenever running observed sessions (include var
 - **Pass criteria:** Rider reaches Storage Settings from Bike Status, identifies replaceable downloads/cache, returns to Bike Studio, sees the warning clear once headroom recovers, and completes the update.
 
 ### F16 — Returning to Stock Peloton (Interruptions & Resale Distinction)
-- **Test:** Accidental entry + Cancel; complete Step 1 (Enable Peloton) → press Back and verify Step 2 (**Choose Peloton as Home**) automatically reappears ready to tap; test choosing "Just once" vs. "Always"; test reboot after restore; test switching back to Bike Studio afterward.
+- **Test:** Accidental entry + Cancel; complete Step 1 (**Enable Peloton App**, plus **Enable Peloton System Screen** when it shows) → press Back and verify Step 2 (**Open Home Screen Picker**) automatically reappears ready to tap; test both a bike with only the Peloton app disabled and one with both packages disabled; test choosing "Just once" vs. "Always"; test reboot after restore; test switching back to Bike Studio afterward.
 - **Resale note:** Confirm riders understand restoring Peloton Home preserves their personal accounts/apps/downloads (a seller still needs to sign out or factory reset before selling).
 
 ---

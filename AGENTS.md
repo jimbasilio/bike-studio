@@ -6,10 +6,10 @@ Instead of making a beginner guess which APKs match their Android version or mem
 
 ## Non-Negotiable Safety Guardrails
 - **Never root** the tablet and **never run `pm uninstall`** on stock Peloton packages. Always use `pm disable-user --user 0` (100% reversible on the bike or via `pm enable`).
-- **Always use `adb install -r`** so existing app data is preserved. If `install -r` fails with a signature mismatch, **stop and ask the user**; never uninstall an existing app to force an install.
-- **Official sources only:** Only download from the official GitHub release repos or F-Droid sources listed below. Verify published `SHA256SUMS` whenever available and abort on mismatch. **Never** pull commercial APKs (Spotify, Netflix, Prime Video, Disney+) from unofficial APK mirrors; route those through **Aurora Store**.
+- **Always use `adb install -r`** so existing app data is preserved. If `install -r` fails with a signature mismatch, **skip that app** and tell the rider plainly: *"The copy already on your bike came from a different source. Replacing it would erase its settings, so I've left it as it is."* Never uninstall an existing app to force an install.
+- **Official sources only:** Only download from the official GitHub release repos or F-Droid sources listed below. For every GitHub APK, verify its SHA-256 before installing and abort on a mismatch: use the checksum file from the same release (`bike-studio-<version>.apk.sha256`, `SHA256SUMS` or `SHA256SUMS.txt`), or, if a release has none, the asset's `digest` (`sha256:…`) from `https://api.github.com/repos/<owner>/<repo>/releases/latest`. For F-Droid (Aurora Store), download over HTTPS directly from `https://f-droid.org/repo/com.aurora.store_<versionCode>.apk` (get `versionCode` from `https://f-droid.org/api/v1/packages/com.aurora.store`; don't download F-Droid's huge `index-v1.json`). **Never** pull commercial APKs (Spotify, Netflix, Prime Video, Disney+) from unofficial APK mirrors; route those through **Aurora Store**.
 - **Two separate approvals:** Require an explicit user **Yes** before installing apps, and confirm before running `protect` (never disable `com.peloton.activity` until Bike Studio is verified as the active default `HOME` launcher; `scripts/bikestudio-ctl protect` enforces this automatically).
-- **Storage safety floor:** Keep at least **400 MB free** on `/data` after installs (Peloton tablets have a modest ~4 GB usable app partition). Recheck free space between installs; if tight, trim optional streaming/music apps first and explain clearly in plain English (avoid `/data` jargon when talking to the rider).
+- **Storage safety floor:** Never go below **400 MB free** on `/data`, and plan to finish with **500 MB** (Bike Studio shows a yellow **Low storage** pill below 450 MB). Before each install, budget twice the download size; recheck actual free space after every install. If space is tight, drop optional apps from the plan first and explain clearly in plain English (avoid `/data` jargon). Never delete the rider's existing apps or data to make room.
 - **Respect privacy & app boundaries:** Never sign into accounts for the user, ask for passwords, or write another app's preferences/files.
 - **Start over USB** unless the user explicitly confirms Wi-Fi ADB (`<BIKE_IP>:5555`). Turning Wi-Fi ADB on needs its own **Yes** (Step 2B).
 
@@ -23,16 +23,20 @@ The README promises: plug in one cable, answer a few questions, unplug, ride. It
 ### 1A: Work with the computer as it is
 **Assume a normal Mac or Windows PC with no developer tools.** The rider should never have to open a terminal, or install Homebrew, Git, Python, Node, Git Bash or WSL. Mac and Windows 10/11 already have what you need: `curl` and an unzip tool. Find out quietly what's there; don't quiz the rider about it.
 
-1. **This project.** If you're reading this online, download the ZIP. Don't use `git clone`: on a Mac without developer tools, running `git` or `python3` pops up a large Apple install window.
-   - Mac/Linux: `curl -fL -o bike-studio.zip https://github.com/jimbasilio/bike-studio/archive/refs/heads/main.zip && unzip -q bike-studio.zip`
-   - Windows (PowerShell): `curl.exe -fL -o bike-studio.zip https://github.com/jimbasilio/bike-studio/archive/refs/heads/main.zip`, then `Expand-Archive bike-studio.zip -DestinationPath .`
+**Mac: never run `git` or `python3` anywhere in this setup** — not to clone, and not to parse JSON from GitHub or F-Droid. On a clean Mac, either one pops up a large Apple Command Line Tools install window. Use built-in tools only (`curl`, `grep`, `sed`, `awk`, `shasum -a 256`; on Windows PowerShell, `curl.exe`, `ConvertFrom-Json`, `Get-FileHash`).
+
+1. **This project.** If you're reading this online, download the ZIP:
+   - Mac/Linux: `curl -fL -o bike-studio.zip https://github.com/jimbasilio/bike-studio/archive/refs/heads/main.zip && unzip -oq bike-studio.zip`
+   - Windows (PowerShell): `curl.exe -fL -o bike-studio.zip https://github.com/jimbasilio/bike-studio/archive/refs/heads/main.zip`, then `Expand-Archive bike-studio.zip -DestinationPath . -Force`
+
+   (`-o` / `-Force` let a restarted session re-run these without stopping at a "replace?" prompt.)
 
    Work from the `bike-studio-main` folder that makes.
 2. **`adb`, the tool that talks to the bike.** Use the first of these that works:
    1. One that's already there: `platform-tools/adb` in this folder, or `adb` on the PATH.
    2. **Google's official download.** It needs no installer and no admin password. Ask first: *"I need one small free tool from Google to talk to your bike. It goes in the Bike Studio folder, under [Google's terms](https://developer.android.com/tools/releases/platform-tools). Okay to download it?"* After a **Yes**, from this folder:
-      - Mac: `curl -fLO https://dl.google.com/android/repository/platform-tools-latest-darwin.zip && unzip -q platform-tools-latest-darwin.zip`
-      - Windows: `curl.exe -fLO https://dl.google.com/android/repository/platform-tools-latest-windows.zip`, then `Expand-Archive platform-tools-latest-windows.zip -DestinationPath .`
+      - Mac: `curl -fLO https://dl.google.com/android/repository/platform-tools-latest-darwin.zip && unzip -oq platform-tools-latest-darwin.zip`
+      - Windows: `curl.exe -fLO https://dl.google.com/android/repository/platform-tools-latest-windows.zip`, then `Expand-Archive platform-tools-latest-windows.zip -DestinationPath . -Force`
       - Linux: the same as Mac, with `platform-tools-latest-linux.zip`
    3. **A package manager, only if the computer already has it:** `brew install --cask android-platform-tools`, `winget install --id Google.PlatformTools -e`, or `sudo apt install adb`. Never install a package manager just for this.
 
@@ -46,7 +50,7 @@ The README promises: plug in one cable, answer a few questions, unplug, ride. It
 | `curl` | `curl` | `curl.exe` (plain `curl` is a different command in PowerShell) |
 | checking a SHA-256 | `shasum -a 256 <file>` (Linux: `sha256sum`) | `Get-FileHash <file>`, and compare it with the published value (upper/lower case doesn't matter) |
 
-If a tool is missing or a command fails, find another way with what the computer has. Don't hand the problem to the rider.
+Stay in the `bike-studio-main` folder for every command, so `./platform-tools/adb` and `./scripts/bikestudio-ctl` always resolve; put downloaded APKs in a `downloads/` folder inside it and install them by path. If a tool is missing or a command fails, find another way with what the computer has. Don't hand the problem to the rider.
 
 ### 1B: Connect
 1. Run `adb devices`. If empty or `unauthorized`, walk the rider through:
@@ -55,7 +59,7 @@ If a tool is missing or a command fails, find another way with what the computer
    - Plug in a **data-capable** USB cable (Bike+: bottom recessed USB-C port; **leave the middle power/sensor cable plugged in**) and tap **Always allow → Allow** on the bike screen.
 2. **Still empty?** Try a different cable first, since many only charge. Then a different port on the computer, and USB Debugging off and on.
 3. **Still empty on Windows?** It may need a driver. Check for one in **Settings → Windows Update → Advanced options → Optional updates**. If there's none, offer Google's USB driver (`https://dl.google.com/android/repository/latest_usb_driver_windows.zip`) and, after a **Yes**, walk them through Device Manager one tap at a time using [Google's steps](https://developer.android.com/studio/run/win-usb). Windows asks for permission; the rider approves that. Macs don't need a driver.
-4. If multiple ADB devices appear, pass `-s <serial>` to every command below.
+4. If multiple ADB devices appear, ask the rider to unplug the others, or pass the bike's `-s <serial>` to every command below. Check the model in `adb devices -l` is a Peloton tablet before changing anything.
 
 ---
 
@@ -72,15 +76,16 @@ Open with a calm, plain-English summary of what you found so the rider knows you
 > *"I found your Peloton Bike+ running Android 10 with 1.4 GB of free space. Netflix is already installed, and your bike supports the full Standard setup. Nothing has been changed yet."*
 
 Filter every recommendation below using the real flags from `doctor`:
+- If `android_api` is `0` or missing, the check didn't read the bike: fix the connection and run it again. Below `24`, stop: Bike Studio needs Android 7 or newer.
 - Never offer **OpenRide** if `openride_compatible` is `false` (requires Android 10 / API 29+).
 - Never offer **AfferFree** or **Obtainium** if `afferfree_compatible` / `obtainium_compatible` is `false` (requires Android 8 / API 26+).
-- Skip any app already reported as installed unless the user explicitly asks to update it.
+- Skip any app already installed unless the user explicitly asks to update it. `doctor` only reports some apps; for any other app the rider names, check with `adb shell pm list packages <package>`. If OpenRide or Grupetto is already installed, finish setup by having the rider open **Updates** on the bike and install what it offers (floating numbers need OpenRide 1.4.0 or newer).
 
 ---
 
 ## Step 2B: Offer to Go Cable-Free (Separate Yes Required)
 
-Offer this right after the greeting, so the rider can put the cable away: *"Want to switch to Wi-Fi so you can unplug? It lets this computer reach the bike over your home network until the bike restarts. Any other computer would still need your OK on the bike's screen."* Recommend it on a home network; stay on USB on shared or public Wi-Fi. Only after an explicit **Yes**:
+Offer this right after the greeting, so the rider can put the cable away: *"Want to switch to Wi-Fi so you can unplug? It lets this computer reach the bike over your home network until the bike restarts. A computer you haven't allowed before would still need your OK on the bike's screen."* Recommend it on a home network; stay on USB on shared or public Wi-Fi. Only after an explicit **Yes**:
 
 1. With the cable still in, find the bike's address and switch:
    ```bash
@@ -92,7 +97,7 @@ Offer this right after the greeting, so the rider can put the cable away: *"Want
 2. If the bike asks **Allow USB debugging?** again, have them tick **Always allow** and tap **Allow**.
 3. Check it before they unplug: `./scripts/bikestudio-ctl -s <BIKE_IP>:5555 --json doctor` must return the same bike. Then tell them they can unplug, and use `-s <BIKE_IP>:5555` for every later command.
 
-If it doesn't connect, don't get stuck on it: the computer and bike may be on different networks (or a guest network), or on a Mac the app you run in may need **System Settings → Privacy & Security → Local Network**. Carry on over USB.
+If it doesn't connect, don't get stuck on it: the computer and bike may be on different networks (or a guest network), or on a Mac the app you run in may need **System Settings → Privacy & Security → Local Network** (if `adb connect` still says `No route to host`, an older background `adb` daemon may lack that permission — run `adb kill-server` and try `adb connect` once more). If `tcpip` worked but `connect` didn't, switch the bike back with `adb -s <usb-serial> usb`, then carry on over USB.
 
 **It ends when the bike restarts,** and the bike's address can change. That's fine: riding and **Updates** on the bike never need it. To get it back, plug in and repeat. Never say it's permanent, and don't try to make it so. When setup is finished, ask whether to leave it on until the next restart, so you can help again without the cable, or turn it off now with `adb -s <BIKE_IP>:5555 usb`.
 
@@ -123,7 +128,7 @@ Most riders have **one** music service, and it matters to them. Ask which one th
 | They say | Install | How |
 |---|---|---|
 | **Spotify** | Spotify | **Aurora Store** (Step 4) |
-| **Apple Music, Pandora, SiriusXM, Audible** | That app | **Aurora Store** (Step 4). Say plainly that these haven't been confirmed on a Peloton tablet yet. |
+| **Apple Music, Pandora, SiriusXM, Audible** | That app | **Aurora Store** (Step 4). Say plainly: OpenRide's makers have played Apple Music, Pandora and SiriusXM on a bike, but getting them from Aurora Store hasn't been checked; Audible hasn't been tried. |
 | **YouTube Music** | **Metrolist** | Install it directly (Step 4). It is **not** in Aurora Store, and the official YouTube Music app won't sign in without Google Play Services. |
 | **Nothing / not sure** | Nothing | Default: *Skip for now*. They can add one later. |
 
@@ -131,21 +136,21 @@ If they say YouTube Music, explain before installing: *"Metrolist is a free, uno
 
 ### Q3: "What do you want to watch while riding?"
 Map their answer cleanly and skip anything already installed (like pre-installed Netflix):
-- **Prime Video, Disney+, Max:** Offer **Aurora Store** (skip if they're already getting it for music).
+- **Netflix (if not already installed), Prime Video, Disney+, Max:** Offer **Aurora Store** (skip if they're already getting it for music).
 - **YouTube (TV layout):** Offer **SmartTube**. Be transparent first: *"SmartTube is an unofficial third-party YouTube client. It works without Google Play Services, though YouTube changes can occasionally require an app update and it may conflict with YouTube's Terms of Service."* Offer **Obtainium** *(Android 8+)* or **Droid-ify** *(Android 7)* so they can update it on the bike later.
 - **Nothing / not sure:** Default to *Skip for now*.
 
 Remember which apps they named in Q2 and Q3: Step 4 walks them through getting those apps, not just the store.
 
 ### Q4: "Should Bike Studio stay on screen after your bike sleeps and wakes up?"
-- **Yes *(Recommended)*:** Once Bike Studio is set as Home, run `protect` to turn off Peloton's sign-in screen across sleep/wake (and Netflix's floating mini-window if Netflix is installed). Emphasize that this is **100% reversible** right on the bike anytime via **Restore Peloton Home**, and does not cancel or change Peloton billing.
-- **No / Later:** Leave Peloton's sign-in screen enabled. Reassure them that all rides and apps still work normally, and Bike Studio's top status pill will simply show a yellow **Review setup** note as an intentional reminder.
+- **Yes *(Recommended)*:** Once Bike Studio is set as Home, run `protect` to turn off Peloton's sign-in and class app, its separate system screen if the bike has one, and Netflix's floating mini-window (Android 8+, if Netflix is installed). Emphasize that this is **100% reversible** right on the bike anytime via **Restore Peloton Home**, and does not cancel or change Peloton billing.
+- **No / Later:** Leave Peloton's sign-in screen enabled. Reassure them that all rides and apps still work normally, and Bike Studio's top status pill may show a yellow **Review setup** note as an intentional reminder (unless a more urgent warning, like low storage, shows instead).
 
 ### Q5: Show the Full Plan & Get Approval #1
 Before running any install command, print a short, scannable summary:
 1. **Apps to install** (with official source and whether any already-installed apps are being skipped).
-2. **Storage check** (current free space and projected free space in plain English; confirm at least 400 MB remains).
-3. **Home & sleep/wake plan** (and the exact 1-command rollback: `./scripts/bikestudio-ctl restore`).
+2. **Storage check** (current free space and projected free space in plain English; plan to keep 500 MB, never below 400 MB).
+3. **Home & sleep/wake plan**, and how to switch back on the bike anytime: **Bike Status → Restore Original Peloton Home**. (For yourself: `./scripts/bikestudio-ctl restore`, in its Windows form if needed.)
 
 Wait for an explicit **Yes** before proceeding.
 
@@ -155,7 +160,7 @@ Wait for an explicit **Yes** before proceeding.
 
 | App | Official Release Source | Notes |
 |---|---|---|
-| **Bike Studio** | `https://github.com/jimbasilio/bike-studio/releases` *(or local build)* | `minSdk 24` (Android 7+) |
+| **Bike Studio** | `https://github.com/jimbasilio/bike-studio/releases` (`bike-studio-<version>.apk` + `.apk.sha256`) | `minSdk 24` (Android 7+). Always the signed release: a local debug build can't take on-bike updates. |
 | **OpenRide** | `https://github.com/digitalducktape/OpenRide/releases` (`openride-real-*.apk`) | `minSdk 29` (Android 10+) |
 | **Grupetto** | `https://github.com/doudar/grupetto/releases` (`grupetto-*.apk`) | `minSdk 21` (Android 5+); connects a watch, bike computer or Zwift, or shows live numbers where OpenRide can't run |
 | **AfferFree** *(troubleshooting-only)* | `https://github.com/doudar/AfferFree/releases` (`AfferFree-*.apk`) | `minSdk 26` (Android 8+); install only if sensor issues or Bike Status require it |
@@ -165,13 +170,9 @@ Wait for an explicit **Yes** before proceeding.
 | **SmartTube** *(user-requested)* | `https://github.com/yuliskov/SmartTube/releases` | TV-style YouTube client |
 | **Metrolist** *(user-requested)* | `https://github.com/MetrolistGroup/Metrolist/releases` (`Metrolist.apk` + verify `SHA256SUMS`) | YouTube Music client (`minSdk 24`); follow the Metrolist steps below |
 
-If building Bike Studio from source (requires JDK 17 + Android SDK):
-```bash
-./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
-./scripts/bikestudio-ctl [-s <serial>] install app/build/outputs/apk/debug/app-debug.apk
-```
+**Order matters:** install **Bike Studio first**, then do **Step 5** (set it as Home and check it opens) before installing anything else. Later steps send the rider to Bike Studio's Home screen.
 
-Install each approved APK with `adb [-s <serial>] install -r <apk>`. Recheck free `/data` space if installing multiple apps.
+Install each approved APK with `adb [-s <serial>] install -r downloads/<apk>`, after checking its SHA-256 (Guardrails). For Bike Studio on a Mac: `cd downloads && shasum -a 256 -c bike-studio-<version>.apk.sha256 && cd ..`. Recheck free space after every install.
 
 ### If Aurora Store was installed: finish it with the rider
 Aurora Store is only the shop. Don't leave the rider alone with it: stay with them, one step per message, until the apps they named in Q2 and Q3 are installed and signed in. Wait for them to say each step is done.
@@ -182,9 +183,9 @@ Aurora Store is only the shop. Don't leave the rider alone with it: stay with th
    adb [-s <serial>] shell pm grant com.aurora.store android.permission.READ_EXTERNAL_STORAGE
    adb [-s <serial>] shell pm grant com.aurora.store android.permission.WRITE_EXTERNAL_STORAGE
    ```
-   To undo, set the first back to `default` and use `pm revoke` for the others.
+   To undo, set the first back to `default` and use `pm revoke` for the others. If a `pm grant` line errors (newer Android versions handle storage differently), that's fine: have the rider tap **Grant** on Aurora's own Permissions screen in the next step.
 2. **Open it:** `adb [-s <serial>] shell monkey -p com.aurora.store -c android.intent.category.LAUNCHER 1`, or have them tap **Aurora Store** in **All Apps**.
-3. **First-launch screens** (checked on a Bike+ with Aurora Store 4.7.5; go by what the rider sees if it differs):
+3. **First-launch screens** (verified on a Bike+ with Aurora Store 4.8.6; go by what the rider sees if it differs):
    - **Welcome:** tap **Next**.
    - **Permissions:** both **Required** rows must say **Granted**. If not: tap **Grant** beside **Installer permission**, turn on **Allow from this source**, and tap the back arrow at the bottom (Android's warning about unknown apps is normal). Then tap **Grant** beside **External storage access** and **Allow**. **Background downloads** is optional.
    - Tap **Finish**.
@@ -198,14 +199,16 @@ If an app says it's not available or won't run without Google Play Services, say
 ### If they chose YouTube Music: install Metrolist and finish it with the rider
 Riders can also do this on the bike without you: **Music → YouTube Music** in Bike Studio downloads the same official file, checks it, and shows the next steps. Use the steps below during setup, or point them to that button if they'd rather do it themselves.
 
-1. **Download the official build and check it** in a new empty folder on the computer (needs an explicit **Yes** from Q5):
+1. **Download the official build and check it** into `downloads/metrolist/` inside the project folder (needs an explicit **Yes** from Q5):
    ```bash
+   mkdir -p downloads/metrolist && cd downloads/metrolist
    curl -fLO https://github.com/MetrolistGroup/Metrolist/releases/latest/download/Metrolist.apk
    curl -fLO https://github.com/MetrolistGroup/Metrolist/releases/latest/download/SHA256SUMS
    grep ' .*Metrolist\.apk$' SHA256SUMS | shasum -a 256 -c -
+   cd ../..
    ```
    Continue only if it prints `Metrolist.apk: OK` (on Linux, use `sha256sum -c -`; on Windows, compare `Get-FileHash Metrolist.apk` with the `Metrolist.apk` line in `SHA256SUMS`).
-2. **Install it:** `adb [-s <serial>] install -r Metrolist.apk`
+2. **Install it** from the project folder: `adb [-s <serial>] install -r downloads/metrolist/Metrolist.apk`
 3. **Open it for them:** `adb [-s <serial>] shell monkey -p com.metrolist.music -c android.intent.category.LAUNCHER 1`
 4. **Have the rider finish the whole welcome setup** (*Step 1 of 6*, starting with **Begin setup**). It covers things like language, optional crash reports and notifications. **Don't let them stop partway:** until it's finished, Metrolist keeps its music service off, so OpenRide can't find it.
 5. **Signing in is optional.** They can start listening right away, or sign in to see their own YouTube Music library. They do this themselves; never ask for their password.
@@ -235,6 +238,8 @@ If rejected (e.g., older Android 7-9 firmware), open Android Home Settings on th
 
 Verify with `./scripts/bikestudio-ctl [-s <serial>] --json doctor` that `"default_home"` starts with `io.github.jimbasilio.bikestudio/`.
 
+Then have the rider press **Home** and confirm Bike Studio's normal screen appears (not **Bike Studio Safe Mode**, not Peloton, not a "which app?" chooser). Peloton's *"subscription … cancelled"* banner may still float over Bike Studio until `protect` runs in Step 6 — that's expected. If Bike Studio itself doesn't open, stop and fix that before going further: Peloton stays on until Bike Studio works.
+
 ---
 
 ## Step 6: Approval #2 & Enable Sleep/Wake Protection (If Chosen in Q4)
@@ -243,9 +248,9 @@ Confirm before changing system state (you can preview exact commands with `./scr
 ```bash
 ./scripts/bikestudio-ctl [-s <serial>] protect
 ```
-`protect` refuses to run until Bike Studio is verified as default Home. It disables `com.peloton.activity` (reversible) and disables Netflix Picture-in-Picture on Android 8+ if Netflix is installed (toggleable anytime via `./scripts/bikestudio-ctl netflix-pip off|on|status`).
+`protect` refuses to run until Bike Studio is the default Home, but it can't tell whether Bike Studio actually opens, so only run it after the rider confirmed that in Step 5. It disables `com.peloton.activity` and, if present, `com.onepeloton.systempluginui` (both reversible), and disables Netflix Picture-in-Picture on Android 8+ if Netflix is installed (toggleable anytime via `./scripts/bikestudio-ctl netflix-pip off|on|status`). Ask for this approval in its own message using plain words only (don't print Android package names to the rider: say *"Peloton's sign-in and class app, its separate system screen, and Netflix's floating mini-window"*). Offer Music Controls in a separate message **after** `protect` finishes.
 
-Re-run `./scripts/bikestudio-ctl [-s <serial>] --json doctor` and verify `"guard_state": "protected"` (or `"partial"` if the user skipped Q4) and healthy free storage.
+Re-run `./scripts/bikestudio-ctl [-s <serial>] --json doctor` and verify `"guard_state": "protected"`, `"peloton_plugin_disabled"` (if the bike has that package) and `"netflix_pip_disabled"` (if Netflix is installed), plus healthy free storage. If the rider skipped Q4, expect `"partial"` instead.
 
 ---
 
@@ -277,17 +282,17 @@ Lead with a concise **Your First Ride** sequence tailored to what you actually i
 2. **Pair headphones:** Offer to open Bluetooth Settings right on the bike (`adb [-s <serial>] shell am start -a android.settings.BLUETOOTH_SETTINGS`), or point out the top-bar **Headphones** pill.
 3. **Start a ride:**
    - *If OpenRide was installed:* Tap the main ride card on the left (**Take a Class**) to browse free coached classes.
-   - *If OpenRide was installed and they want to watch shows:* Start a ride, then press **Home** and open Netflix or another app. OpenRide asks once whether to float their numbers on top; have them say yes. It's also in **OpenRide → Settings → Display OpenRide in other apps**.
+   - *If OpenRide was installed and they want to watch shows:* Start a ride, then press **Home** and open Netflix or another app. OpenRide asks once whether to float their numbers on top; have them say yes. It's also in OpenRide's **Settings**.
    - *If Grupetto was installed without OpenRide:* Open **Grupetto** for live floating numbers over Netflix or other apps.
    - *If both were installed:* Open **Grupetto** and help them connect the watch, bike computer or Zwift they named. Then shrink Grupetto's bar so only OpenRide's numbers show.
-   - *If Metrolist was installed:* Make sure its 6-step welcome setup is finished (signing in is optional); then **OpenRide → Profile → Music** detects it automatically for the in-ride MiniPlayer.
+   - *If a music app was installed:* OpenRide's player shows whatever is playing once OpenRide's music controls are on (the optional section above, or OpenRide's own **Settings**). Metrolist must finish its 6-step welcome setup first.
 4. **Leave the bike ready (household handoff):** When finished riding, stop playback or end the workout, disconnect personal headphones if someone else shares the bike, and tap **Home** so Bike Studio is ready for the next rider.
 
 ### Everyday tips (only include what applies)
 - **Music:** Tap the **Music** pill on Home, pick a music app, start a song, then press **Home**. With no music app yet, it asks **What do you use for music?** and helps them set one up. If music controls weren't turned on during setup, Bike Studio asks **Turn on music controls?** the first time: tap **Open settings**, then turn on Bike Studio and OpenRide in the same list and tap **Allow** for each. The song then carries over to OpenRide's player, where they can pause or skip it. **⋯** (or press and hold Music) reopens setup, and tapping the song shows **Change app**.
 - **If Aurora Store / Obtainium / Droid-ify was installed:** Point out that **`+ Get Apps`** (in **All Apps**) and **`More Apps ↗`** (in **Updates**) open it in one tap with no computer needed later. The first time they open Aurora Store this way, Bike Studio shows short steps.
-- **Customize & updates:** Mention that Bike Studio starts with a clean 2×2 grid (3 favorite apps + **All Apps**) that expands up to 5 favorites or changes any card anytime via **Customize** (or press and hold any app card for quick options — change the main card, replace, or remove, with advanced Android app settings at the bottom of that menu; picking an app already on Home swaps their spots), and core ride apps (**OpenRide**, **Grupetto**, and **Bike Studio**, plus **AfferFree** if needed or already installed) update on-bike via **Updates**.
-- **Restore Peloton Home anytime:** Remind them they can switch back anytime via **Bike Status → Restore Original Peloton Home (2 Steps)** (or `./scripts/bikestudio-ctl restore`), and that restoring keeps their installed apps and accounts (so sign out or factory reset before selling the bike).
+- **Customize & updates:** Bike Studio starts with 3 favorite apps + **All Apps**; tap **Customize** (or press and hold a card) to change cards or show up to 5 favorites. Core ride apps (**OpenRide**, **Grupetto**, **Bike Studio**, plus **AfferFree** if needed or already installed) update on the bike via **Updates**.
+- **Restore Peloton Home anytime:** Remind them they can switch back anytime via **Bike Status → Restore Original Peloton Home (2 Steps)** (or `./scripts/bikestudio-ctl restore`), that restoring keeps their installed apps and accounts (so sign out or factory reset before selling the bike), and that they should always restore Peloton's Home **before** uninstalling Bike Studio.
 
 ---
 
@@ -295,7 +300,7 @@ Lead with a concise **Your First Ride** sequence tailored to what you actually i
 ```bash
 ./scripts/bikestudio-ctl [-s <serial>] restore
 ```
-Re-enables `com.peloton.activity` and `com.onepeloton.systempluginui`, restores Netflix's Picture-in-Picture setting on Android 8+ if Netflix is installed, and opens Android's Home Screen picker so the rider can select **Peloton → Always**.
+Re-enables `com.peloton.activity` and `com.onepeloton.systempluginui`, turns Netflix's Picture-in-Picture back on (Android 8+, if Netflix is installed), and opens Android's Home Screen picker so the rider can select **Peloton → Always**.
 
 ## Development Checks
 Before committing changes to this repo:

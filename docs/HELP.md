@@ -2,7 +2,7 @@
 
 The quickest fix is often to ask the AI assistant that set up your bike: connect the bike and tell it what's wrong.
 
-**On this page:** [missing numbers](#my-numbers-are-missing) · [Peloton's screen came back](#pelotons-sign-in-screen-came-back) · [storage](#running-low-on-storage) · [go back to Peloton](#go-back-to-pelotons-home-screen) · [computer can't find the bike](SETUP.md#my-computer-cant-find-the-bike)
+**On this page:** [missing numbers](#my-numbers-are-missing) · [Peloton's screen came back](#pelotons-sign-in-screen-came-back) · [Bike Studio won't open](#bike-studio-wont-open) · [storage](#running-low-on-storage) · [go back to Peloton](#go-back-to-pelotons-home-screen) · [computer can't find the bike](SETUP.md#my-computer-cant-find-the-bike)
 
 ## My numbers are missing
 
@@ -14,10 +14,17 @@ OpenRide and Grupetto already have sensor support built in, so most bikes never 
 
 ## Peloton's sign-in screen came back
 
-Occasionally a Peloton system update resets your Home app or turns Peloton's sign-in screen back on. Bike Studio checks live status every time it opens:
+A Peloton system update can switch your bike back to Peloton's screens.
 
-- **Red `Finish setup` pill:** Bike Studio is no longer set as your default Home screen. Tap the pill (or go to **Settings → Apps → Default apps → Home app**) and choose **Bike Studio → Always**.
-- **Yellow `Review setup` pill:** Bike Studio is still your Home screen, but Peloton's sign-in screen is enabled again and may appear after sleep. Your rides still work normally; whenever convenient, reconnect your computer and run [`./scripts/bikestudio-ctl protect`](SETUP.md#stop-pelotons-sign-in-screen-from-coming-back).
+- **Pressing Home shows Peloton:** on a Bike+, open **Settings → Device Settings → Apps → Bike Studio → Advanced → Home app → Bike Studio** (or tap **OPEN**, then the red **Finish setup** pill → **Set Bike Studio as Default Home**). Or plug in your computer and ask your AI assistant to *"set Bike Studio as Home again"*.
+- **Red `Finish setup` pill:** tap it, tap **Set Bike Studio as Default Home**, and choose **Bike Studio → Always**.
+- **Yellow `Review setup` pill** (or a Peloton *"subscription cancelled"* banner floating over Bike Studio): Bike Studio is still your Home screen, but Peloton's screens are still enabled and may appear after sleep. Rides still work. To hide them, ask your AI assistant to run `protect` again ([details](SETUP.md#stop-pelotons-sign-in-screen-from-coming-back)).
+
+## Bike Studio won't open
+
+If you see **Bike Studio Safe Mode**, tap **Retry Bike Studio**. Still stuck? Tap **Enable Peloton**, then **Switch Home Screen** and choose **Peloton**. Then ask your AI assistant for help, or [open an issue](https://github.com/jimbasilio/bike-studio/issues).
+
+**Removing Bike Studio?** [Go back to Peloton's home screen](#go-back-to-pelotons-home-screen) first, so the bike always has a home screen.
 
 ## Running low on storage
 
@@ -33,7 +40,7 @@ Peloton Bike and Bike+ tablets have a modest amount of usable app storage (~4 GB
 
 Nothing in Bike Studio roots your tablet or deletes Peloton's software. You can switch back to the original Peloton Home screen anytime:
 
-- **Right on the bike (no computer needed):** Open **Bike Status** in the top bar and scroll to **Restore Original Peloton Home (2 Steps)**. Step 1 opens Peloton's App Info screen where you tap **Enable**; Step 2 opens Android's Home picker where you pick **Peloton → Always**.
+- **Right on the bike (no computer needed):** Open **Bike Status** and scroll to **Restore Original Peloton Home**. Tap **Enable Peloton App**, then **Enable**, and press Back. If you also see **Enable Peloton System Screen**, do the same for it. Then tap **Open Home Screen Picker** and choose **Peloton → Always**.
 - **From a computer:** run the [helper command](SETUP.md#run-a-helper-command) `restore`. On a Mac:
   ```bash
   ./scripts/bikestudio-ctl restore

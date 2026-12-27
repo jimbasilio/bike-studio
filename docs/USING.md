@@ -3,7 +3,7 @@
 ## Everyday riding
 
 - **Take a class:** tap **Take a Class** to open OpenRide.
-- **Watch something:** start a ride in OpenRide, then press **Home** and open Netflix or another app. Your numbers float on top. The first time, OpenRide asks if you want this; you can change it in **OpenRide → Settings → Display OpenRide in other apps**.
+- **Watch something:** start a ride in OpenRide, then press **Home** and open Netflix or another app. Your numbers float on top. The first time, OpenRide asks if you want this; you can change it later in OpenRide's **Settings**. On tablets older than Android 10, open **Grupetto** instead for floating numbers.
 - **Pair headphones:** tap **Headphones** at the top.
 - **Update your apps:** tap **Updates** at the top. It covers Bike Studio, OpenRide and Grupetto.
 - **Check the bike:** tap **Bike Status** at the top. It turns yellow or red when something needs you, and says what to do.
@@ -11,7 +11,7 @@
 
 ## Make the home screen yours
 
-Tap **Customize** to change any card, or to show up to 5 favorites. You can also press and hold a card to swap or remove it. Everything you've installed is always in **All Apps**.
+Tap **Customize** to change any card, or to show up to 5 favorites. You can also press and hold a card to swap or remove it. Apps you install show up in **All Apps**.
 
 ![Changing the cards on the home screen](images/customize.png)
 
@@ -33,15 +33,15 @@ You only need one. Pick the app for the music service you already use:
 
 Pandora and SiriusXM are also in Aurora Store. Whichever you pick, [start it from Home](#start-music-from-home) so it carries over to OpenRide.
 
-**To set it up on the bike,** tap **Music** at the top of Home. Bike Studio asks **What do you use for music?** and shows each next step until your song is playing. If you already have a music app, tap **⋯** beside Music, then **Change app → Set up another music app**.
+**To set it up on the bike,** tap **Music** at the top of Home. Bike Studio asks **What do you use for music?** and shows each next step until your song is playing. Spotify and Apple Music come from Aurora Store, which takes a computer once to install. If you already have a music app, tap the song or press and hold **Music**, then **Change app → Set up another music app**.
 
 #### Get Metrolist for YouTube Music
 
 Metrolist isn't in Aurora Store, but Bike Studio can install it for you:
 
 1. Tap **Music**, then **YouTube Music**.
-2. If asked, let Bike Studio install apps: turn on the switch, then tap the back arrow at the bottom.
-3. Tap **Install Metrolist**, then **Install** when Android asks. Bike Studio downloads it from Metrolist's official releases and checks the file first.
+2. If asked, let Bike Studio install apps: follow the on-screen steps, then tap the back arrow at the bottom.
+3. Tap **Install Metrolist**, then **Install** when Android asks. Bike Studio downloads it from Metrolist's official releases and checks the file when GitHub publishes a checksum.
 4. Tap **Open Metrolist**, then **Begin setup**, and finish all 6 steps. OpenRide can't find Metrolist until you do.
 5. Start a song, then press **Home**. Signing in is optional; it shows your own YouTube Music library.
 
@@ -61,7 +61,7 @@ Already have `Metrolist-foss.apk`? That version can't update itself. Install `Me
 2. The first time you come back, Bike Studio asks **Turn on music controls?** Tap **Open settings**, turn on **Bike Studio** and **OpenRide** (tap **Allow** for each), then press **Home**.
 3. Open OpenRide. The same song is already in its player, so you can pause or skip there too.
 
-Android warns that these apps can read notifications because it has no separate switch for music. Bike Studio doesn't read them. You can skip this step: Music still opens your app, and **⋯** (or press and hold Music) brings the setup back anytime.
+Android warns that these apps can read notifications because it has no separate switch for music. Bike Studio doesn't read them. You can skip this step: Music still opens your app, but neither Bike Studio nor OpenRide can show or control the song. Press and hold Music to bring the setup back anytime.
 
 On Home, use the play/pause and next buttons, or tap the song for more controls and **Change app**. Netflix and YouTube video never appear in Bike Studio's music controls.
 
@@ -75,7 +75,7 @@ Peloton tablets don't have the Google Play Store, so other apps come from a stor
 | **Obtainium** ([GitHub Releases](https://github.com/ImranR98/Obtainium/releases)) | Community apps and one-tap GitHub updates | SmartTube (TV-layout YouTube) | Android 8+ |
 | **Droid-ify** ([GitHub Releases](https://github.com/Droid-ify/client/releases)) | Open-source app store on older Android 7 tablets | Aurora Store, Metrolist (via IzzyOnDroid), Firefox | Android 7+ |
 
-Once **Aurora Store**, **Obtainium**, or **Droid-ify** is installed (via OpenPelo, the AI setup wizard, or ADB), Bike Studio's **`+ Get Apps`** button (in **All Apps**) and **`More Apps ↗`** button (in **Updates**) open it in one tap right on the bike with no computer needed.
+Once **Aurora Store**, **Obtainium**, or **Droid-ify** is installed (via OpenPelo, the AI setup wizard, or ADB), Bike Studio's **`+ Get Apps`** button (in **All Apps**) and **`More Apps ↗`** button (in **Updates**) open it right on the bike with no computer needed (if you have more than one store, pick which).
 
 ### First time in Aurora Store
 
@@ -115,7 +115,7 @@ Google's own YouTube Music app won't sign in without Google Play Services. Rider
 | **Zwift** | Pedaling your bike moves your rider. On a Bike+, Grupetto is also built to let Zwift change the resistance, though we haven't tried that. |
 | **Only a heart rate strap** | Nothing you need. Pair the strap right in OpenRide. |
 
-If you have none of these, you can skip Grupetto. OpenRide already shows your numbers, including on top of Netflix.
+If you have none of these, you can skip Grupetto. OpenRide already shows your numbers, including on top of Netflix. On tablets older than Android 10, OpenRide can't run, so keep Grupetto for your live numbers.
 
 Grupetto also has its own floating numbers. If you use both apps, shrink Grupetto's bar so you only see OpenRide's.
 

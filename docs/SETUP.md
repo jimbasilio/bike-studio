@@ -45,6 +45,7 @@ Your assistant walks you through this. It's a standard Android setting, not root
 Your assistant offers this once the bike is connected by USB. To do it yourself, with the bike and computer on the same home network:
 
 ```bash
+adb shell ip -f inet addr show wlan0    # the bike's address is the number after "inet", without the /24
 adb tcpip 5555
 adb connect <BIKE_IP>:5555
 ```
@@ -54,7 +55,7 @@ adb connect <BIKE_IP>:5555
 Once it says `connected`, you can unplug. If the bike asks about debugging again, tap **Allow**.
 
 - **It lasts until the bike restarts.** To get it back, plug in the cable and repeat. Everyday riding and updates don't need it.
-- **Use it only on a network you trust.** A new computer still has to be allowed on the bike's screen.
+- **Use it only on a network you trust.** A computer you haven't allowed before still has to be allowed on the bike's screen.
 - **To turn it off,** restart the bike or run `adb -s <BIKE_IP>:5555 usb`.
 
 ## Set it up without AI
@@ -65,8 +66,8 @@ Once it says `connected`, you can unplug. If the bike asks about debugging again
 
 1. [Turn on USB Debugging](#turn-on-usb-debugging), plug in the bike and open OpenPelo.
 2. Download the latest [Bike Studio release](https://github.com/jimbasilio/bike-studio/releases/latest). In OpenPelo, click **Install local APK** and choose that file.
-3. On the bike, press **Home** and choose **Bike Studio → Always**. If it doesn't ask, open **Settings → Apps → Default apps → Home app**.
-4. In Bike Studio, tap **Updates** and install **OpenRide** (Android 10 or newer). OpenRide doesn't run on older tablets, so install **Grupetto** there instead; it floats your live numbers over Netflix and other apps.
+3. On the bike, press **Home** and choose **Bike Studio → Always**. If it doesn't ask, on Bike+ open **Settings → Device Settings → Apps → Bike Studio → Advanced → Home app → Bike Studio** (or tap **OPEN**, then tap the red **Finish setup** pill → **Set Bike Studio as Default Home**).
+4. In Bike Studio, tap **Updates** and install **OpenRide** (Android 10 or newer). OpenRide doesn't run on older tablets, so install **Grupetto** there instead; it floats your live numbers over Netflix and other apps. If asked, follow the on-screen steps to let Bike Studio install apps.
 
 You can ride now. Peloton's sign-in screen may still show up when the bike wakes; just press **Home**. To stop it, use the [`protect` command](#stop-pelotons-sign-in-screen-from-coming-back), which does need a few typed commands.
 
@@ -79,9 +80,9 @@ This works on a Mac or Windows PC as it comes, with nothing installed first. You
 ```bash
 cd ~/Downloads
 curl -fL -o bike-studio.zip https://github.com/jimbasilio/bike-studio/archive/refs/heads/main.zip
-unzip -q bike-studio.zip && cd bike-studio-main
+unzip -oq bike-studio.zip && cd bike-studio-main
 curl -fLO https://dl.google.com/android/repository/platform-tools-latest-darwin.zip
-unzip -q platform-tools-latest-darwin.zip
+unzip -oq platform-tools-latest-darwin.zip
 ./platform-tools/adb devices
 ```
 
@@ -90,18 +91,19 @@ unzip -q platform-tools-latest-darwin.zip
 ```powershell
 cd ~\Downloads
 curl.exe -fL -o bike-studio.zip https://github.com/jimbasilio/bike-studio/archive/refs/heads/main.zip
-Expand-Archive bike-studio.zip -DestinationPath .
+Expand-Archive bike-studio.zip -DestinationPath . -Force
 cd bike-studio-main
 curl.exe -fLO https://dl.google.com/android/repository/platform-tools-latest-windows.zip
-Expand-Archive platform-tools-latest-windows.zip -DestinationPath .
+Expand-Archive platform-tools-latest-windows.zip -DestinationPath . -Force
 .\platform-tools\adb.exe devices
 ```
 
 The last line should list your bike. If it says `unauthorized`, tap **Allow** on the bike's screen. Then:
 
-1. Download `bike-studio-….apk` from the [latest release](https://github.com/jimbasilio/bike-studio/releases/latest).
+1. Download `bike-studio-….apk` and `bike-studio-….apk.sha256` from the [latest release](https://github.com/jimbasilio/bike-studio/releases/latest) into this folder. To check the download, run `shasum -a 256 -c bike-studio-*.apk.sha256` on a Mac (it should say `OK`), or `Get-FileHash bike-studio-*.apk` on Windows and compare it with the `.sha256` file.
 2. Type `./platform-tools/adb install -r ` (on Windows, `.\platform-tools\adb.exe install -r `), drag the downloaded file into the window, and press Enter.
-3. Do steps 3 and 4 of [the OpenPelo steps](#point-and-click-with-openpelo).
+3. Make Bike Studio your home screen: `./platform-tools/adb shell cmd package set-home-activity io.github.jimbasilio.bikestudio/.StudioActivity`. If that's refused, run `./platform-tools/adb shell am start -a android.settings.HOME_SETTINGS` and choose **Bike Studio** on the bike.
+4. Do step 4 of [the OpenPelo steps](#point-and-click-with-openpelo).
 
 Wherever these pages say `adb`, use `./platform-tools/adb` on a Mac or `.\platform-tools\adb.exe` on Windows, from this folder.
 
@@ -130,6 +132,6 @@ Once Bike Studio is your home screen, run the [helper command](#run-a-helper-com
 ./scripts/bikestudio-ctl protect
 ```
 
-This turns off Peloton's sign-in and class screens, and Netflix's floating mini-window if you have Netflix. Nothing is deleted, and you can [undo it anytime](HELP.md#go-back-to-pelotons-home-screen).
+This turns off Peloton's sign-in and class app, its separate system screen if your bike has one, and Netflix's floating mini-window if you have Netflix. Nothing is deleted, and you can [undo it anytime](HELP.md#go-back-to-pelotons-home-screen).
 
-If you skip it, everything still works. Bike Studio shows a yellow **Review setup** note as a reminder.
+If you skip it, everything still works. Bike Studio may show a yellow **Review setup** note as a reminder.

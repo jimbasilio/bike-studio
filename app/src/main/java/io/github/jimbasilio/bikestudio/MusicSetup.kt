@@ -18,7 +18,7 @@ object MusicSetup {
     val services = listOf(
         youTubeMusic,
         MusicService("Spotify", "com.spotify.music"),
-        MusicService("Apple Music", "com.apple.android.music", note = "Not tested on a bike yet"),
+        MusicService("Apple Music", "com.apple.android.music", note = "Not tried with Bike Studio yet"),
     )
 
     /** Metrolist's regular build. The "-foss" build can't update itself, so never match it. */

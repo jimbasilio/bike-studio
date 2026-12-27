@@ -187,7 +187,11 @@ class UpdateDialogController(
             textCol.addView(
                 StudioTheme.label(
                     activity,
-                    "Turn on \"Allow from this source\" for Bike Studio. You only need to do this once.",
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        "Turn on \"Allow from this source\" for Bike Studio. You only need to do this once."
+                    } else {
+                        "Turn on \"Unknown sources\" in Security settings, then come back here."
+                    },
                     15f,
                     StudioTheme.SUBTITLE,
                 ).apply { setPadding(0, StudioTheme.dp(activity, 4), 0, 0) },
