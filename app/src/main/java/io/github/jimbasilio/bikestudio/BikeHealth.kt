@@ -158,9 +158,9 @@ object BikeHealth {
         return GuardState.PARTIAL
     }
 
-    const val STORAGE_CRITICAL_MB = 400L
-    const val STORAGE_LOW_MB = 450L
-    const val STORAGE_RECOVERY_MB = 500L
+    const val STORAGE_CRITICAL_MB = 500L
+    const val STORAGE_LOW_MB = 600L
+    const val STORAGE_RECOVERY_MB = 650L
 
     /**
      * Pure read-only Setup Check. Never mutates apps or settings; separates diagnosis

@@ -43,6 +43,8 @@ class AppCatalogTest {
             InstalledApp("com.android.gallery3d", null, "Gallery", AppCategory.TOOLS, 0),
             InstalledApp("com.netflix.mediaclient", null, "Netflix", AppCategory.WATCH, 0),
             InstalledApp("com.plexapp.android", null, "Plex", AppCategory.WATCH, 0),
+            InstalledApp("org.mozilla.firefox", null, "Firefox", AppCategory.WATCH, 0),
+            InstalledApp("com.android.chrome", null, "Chrome", AppCategory.WATCH, 0),
             InstalledApp("org.smarttube.stable", null, "SmartTube", AppCategory.WATCH, 0),
             InstalledApp("com.disney.disneyplus", null, "Disney+", AppCategory.WATCH, 0),
             InstalledApp("com.spotify.music", null, "Spotify", AppCategory.LISTEN, 0),
@@ -57,8 +59,10 @@ class AppCatalogTest {
             ),
             pins,
         )
-        val expanded = AppCatalog.defaultPinned(installed, limit = 5)
+        val expanded = AppCatalog.defaultPinned(installed, limit = 8)
         assertFalse(expanded.contains("com.plexapp.android"))
+        assertFalse(expanded.contains("org.mozilla.firefox"))
+        assertFalse(expanded.contains("com.android.chrome"))
     }
 
     @Test

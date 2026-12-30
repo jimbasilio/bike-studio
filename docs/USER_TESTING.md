@@ -114,7 +114,7 @@ Test across these three mindsets whenever running observed sessions (include var
 - **Pass criteria:** Failed or cancelled updates **never** break an already-working app or Home screen; rider clearly sees what succeeded, what failed, and how to update everyday streaming/music apps (`More Apps ↗`).
 
 ### F10 — Surviving a Peloton System Update (OTA Recovery + Combined Warnings)
-- **Requires:** Live device (simulate Peloton launcher reset, re-enabled Peloton sign-in, and simultaneous `<450 MB` storage warning).
+- **Requires:** Live device (simulate Peloton launcher reset, re-enabled Peloton sign-in, and simultaneous `<600 MB` storage warning).
 - **Starting state:** Start on the unexpected Peloton login/home screen — not already inside Bike Studio.
 - **Pass criteria:**
   - Rider can get back to Bike Studio and restore default Home where possible.

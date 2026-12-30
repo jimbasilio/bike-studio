@@ -74,8 +74,8 @@ object AppCatalog {
         "com.apple.atve.androidtv.appletv" to CuratedMeta("Apple TV", AppCategory.WATCH, StudioTheme.WHITE, 30),
         "com.apple.atve.amazon.appletv" to CuratedMeta("Apple TV", AppCategory.WATCH, StudioTheme.WHITE, 30),
         "org.jellyfin.mobile" to CuratedMeta("Jellyfin", AppCategory.WATCH, StudioTheme.LAVENDER, 31, autoPin = false),
-        "com.android.chrome" to CuratedMeta("Chrome", AppCategory.WATCH, StudioTheme.CYAN, 40),
-        "org.mozilla.firefox" to CuratedMeta("Firefox", AppCategory.WATCH, StudioTheme.ORANGE, 41),
+        "com.android.chrome" to CuratedMeta("Chrome", AppCategory.WATCH, StudioTheme.CYAN, 40, autoPin = false),
+        "org.mozilla.firefox" to CuratedMeta("Firefox", AppCategory.WATCH, StudioTheme.ORANGE, 41, autoPin = false),
 
         // Listen
         "com.spotify.music" to CuratedMeta("Spotify", AppCategory.LISTEN, StudioTheme.GREEN, 20),

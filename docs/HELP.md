@@ -31,7 +31,7 @@ If you see **Bike Studio Safe Mode**, tap **Retry Bike Studio**. Still stuck? Ta
 Peloton Bike and Bike+ tablets have a modest amount of usable app storage (~4 GB total, much of it used by built-in system software). OpenRide alone is about 100 MB, so install only what you'll use.
 
 - Keep **Smart Downloads / Offline Downloads** turned off inside Netflix, Prime Video, and music apps so offline videos do not fill the tablet.
-- Aim to keep at least **400 MB free** so app updates install smoothly.
+- Aim to keep at least **600 MB free** so larger app updates (like OpenRide) install smoothly.
 - Bike Studio monitors free space automatically in **Bike Status** and alerts you in the top bar if space runs low. Tap the Storage card in **Bike Status** to jump straight to Android's Storage settings and clear downloads or unused apps.
 
 ![Bike Status, with free storage and the way back to Peloton's home screen](images/bike-status.png)
