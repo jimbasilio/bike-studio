@@ -170,6 +170,7 @@ Record real device coverage for every release — **never infer a pass** for unt
 |---|---|
 | **Bike Gen 2 (Android 7, 21.5")** | Grupetto hero fallback, no OpenRide/AfferFree confusion, legacy Settings/installer, 2 GB RAM responsiveness. |
 | **Bike Gen 3 / Early Bike+ (Android 8–9)** | Grupetto + AfferFree sensor path, legacy Home picker, overlay permissions. |
+| **Bike Gen 2 (Android 11, 21.5")** | Stripped system fonts (bundled vector icons render cleanly with zero missing-glyph boxes), OpenRide compatibility, tight storage headroom. |
 | **Bike+ `TTR01` (Android 10–11, 23.8")** | Full ride, streaming, music, metrics, Bluetooth, protection, OTA recovery, and restore lifecycle. |
 | **Newer Bike+ `g700` (Android 13, 23.8")** | Modern Bluetooth/notification permissions, installer restrictions, background services, sleep/wake. |
 
