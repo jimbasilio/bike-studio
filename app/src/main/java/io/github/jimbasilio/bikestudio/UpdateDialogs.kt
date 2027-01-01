@@ -606,7 +606,8 @@ class UpdateDialogController(
         titleLine.addView(StudioTheme.label(activity, status.app.displayName, 21f, StudioTheme.WHITE, bold = true))
         val isInstalledBeta = status.isInstalled && AppUpdateEngine.isPrereleaseVersion(status.installedVersion)
         val isBetaUpdate = status.hasUpdate && status.latestRelease?.prerelease == true
-        if (isBetaUpdate || isInstalledBeta) {
+        val isBetaFreshInstall = status.canFreshInstall && status.latestRelease?.prerelease == true
+        if (isBetaUpdate || isBetaFreshInstall || isInstalledBeta) {
             val badgeText = if (isBetaUpdate) "BETA UPDATE" else "BETA"
             val badge = StudioTheme.label(activity, badgeText, 12f, StudioTheme.LAVENDER, bold = true).apply {
                 gravity = Gravity.CENTER

@@ -1504,6 +1504,14 @@ class StudioActivity : Activity() {
         }
     }
 
+    private fun reloadCachedPreservingErrors(previous: List<AppUpdateStatus>): List<AppUpdateStatus> {
+        val errorsByPkg = previous.mapNotNull { s -> s.error?.let { s.app.packageName to it } }.toMap()
+        return AppUpdateEngine.loadCachedStatuses(this, prefs).map { status ->
+            val err = errorsByPkg[status.app.packageName]
+            if (err != null && status.error == null) status.copy(error = err) else status
+        }
+    }
+
     private fun triggerUpdateCheck() {
         if (checkingUpdates) return
         val startedWithBetas = prefs.includeBetaUpdates
@@ -1518,7 +1526,7 @@ class StudioActivity : Activity() {
                     fresh
                 } else {
                     // Beta toggle changed while check was in flight; re-evaluate cached raw releases immediately.
-                    AppUpdateEngine.loadCachedStatuses(this, prefs)
+                    reloadCachedPreservingErrors(fresh)
                 }
                 renderUpdatesUi()
             }
@@ -1550,7 +1558,9 @@ class StudioActivity : Activity() {
             },
             onToggleBetaUpdates = { enabled ->
                 prefs.includeBetaUpdates = enabled
-                refreshCachedUpdates()
+                updateStatuses = reloadCachedPreservingErrors(updateStatuses)
+                apkInstaller.reconcilePackageState()
+                renderUpdatesUi()
             },
             onGetApps = {
                 handleGetApps()
