@@ -16,8 +16,8 @@ android {
         applicationId = "io.github.jimbasilio.bikestudio"
         minSdk = 24
         targetSdk = 34
-        versionCode = (project.findProperty("releaseVersionCode")?.toString()?.toInteger() ?: 19)
-        versionName = (project.findProperty("releaseVersionName")?.toString() ?: "0.11.5")
+        versionCode = (project.findProperty("releaseVersionCode")?.toString()?.toInteger() ?: 20)
+        versionName = (project.findProperty("releaseVersionName")?.toString() ?: "0.12.0-beta.1")
     }
 
     signingConfigs {
