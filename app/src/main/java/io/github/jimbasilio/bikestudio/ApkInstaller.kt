@@ -498,7 +498,22 @@ class ApkInstaller(
                 "Security check failed — installed $displayName was signed differently than this official release.",
             )
         }
+        val installedCode = versionCodeOf(installedInfo)
+        val candidateCode = versionCodeOf(archiveInfo)
+        if (installedCode > 0L && candidateCode > 0L && candidateCode < installedCode) {
+            throw IllegalStateException(
+                "This $displayName update is older than the version already installed.",
+            )
+        }
     }
+
+    private fun versionCodeOf(info: PackageInfo): Long =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            info.versionCode.toLong()
+        }
 
     private fun verifyChecksum(apkFile: File, expectedSha256: String?, displayName: String) {
         if (expectedSha256 == null) return
@@ -840,6 +855,8 @@ class ApkInstaller(
                     upper.contains("UPDATE_INCOMPATIBLE") ||
                     upper.contains("SIGNATURES") ->
                     "Security check failed — installed $displayName was signed differently than this official release."
+                upper.contains("VERSION_DOWNGRADE") ->
+                    "This $displayName update is older than the version already installed."
                 status == PackageInstaller.STATUS_FAILURE_STORAGE ->
                     "Not enough free storage on the tablet to install $displayName."
                 status == PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->

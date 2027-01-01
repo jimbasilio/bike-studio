@@ -144,6 +144,10 @@ class StudioPreferences(context: Context) {
         get() = prefs.getLong(KEY_LAST_UPDATE_CHECK_MS, 0L)
         set(value) = prefs.edit().putLong(KEY_LAST_UPDATE_CHECK_MS, value).apply()
 
+    var includeBetaUpdates: Boolean
+        get() = prefs.getBoolean(KEY_INCLUDE_BETA_UPDATES, false)
+        set(value) = prefs.edit().putBoolean(KEY_INCLUDE_BETA_UPDATES, value).apply()
+
     var lowStorageLatched: Boolean
         get() = prefs.getBoolean(KEY_LOW_STORAGE_LATCHED, false)
         set(value) = prefs.edit().putBoolean(KEY_LOW_STORAGE_LATCHED, value).apply()
@@ -294,6 +298,7 @@ class StudioPreferences(context: Context) {
         private const val KEY_LAST_START_OK = "last_start_ok"
         private const val KEY_CRASH_STREAK = "crash_streak"
         private const val KEY_LAST_UPDATE_CHECK_MS = "last_update_check_ms"
+        private const val KEY_INCLUDE_BETA_UPDATES = "include_beta_updates"
         private const val KEY_LOW_STORAGE_LATCHED = "low_storage_latched"
         private const val KEY_PENDING_SELF_UPDATE_NONCE = "pending_self_update_nonce"
         private const val KEY_PENDING_SELF_UPDATE_SESSION = "pending_self_update_session"

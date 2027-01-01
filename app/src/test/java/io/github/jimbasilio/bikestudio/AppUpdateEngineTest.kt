@@ -639,4 +639,82 @@ class AppUpdateEngineTest {
         assertTrue(ApkInstaller.describeDownloadFailure(java.io.IOException("write failed: ENOSPC (No space left)")).contains("storage"))
         assertEquals("Install cancelled for safety.", ApkInstaller.describeDownloadFailure(SecurityException("Install cancelled for safety.")))
     }
+
+    @Test
+    fun betaChannelIncludesPrereleaseTagsAndAvoidsDowngradesWhenTurnedOff() {
+        val json = """
+            [
+              {
+                "tag_name": "v0.11.6",
+                "name": "v0.11.6",
+                "draft": false,
+                "prerelease": false,
+                "published_at": "2027-01-03T10:00:00Z",
+                "body": "Stable hotfix",
+                "assets": [
+                  {"name": "bike-studio-v0.11.6.apk", "browser_download_url": "https://github.com/jimbasilio/bike-studio/releases/download/v0.11.6/bike-studio-v0.11.6.apk", "size": 900000}
+                ]
+              },
+              {
+                "tag_name": "v0.12.0-beta.2",
+                "name": "v0.12.0-beta.2",
+                "draft": false,
+                "prerelease": false,
+                "published_at": "2027-01-02T10:00:00Z",
+                "body": "Unflagged beta tag",
+                "assets": [
+                  {"name": "bike-studio-v0.12.0-beta.2.apk", "browser_download_url": "https://github.com/jimbasilio/bike-studio/releases/download/v0.12.0-beta.2/bike-studio-v0.12.0-beta.2.apk", "size": 950000}
+                ]
+              },
+              {
+                "tag_name": "v0.12.0-beta.1",
+                "name": "v0.12.0-beta.1",
+                "draft": false,
+                "prerelease": true,
+                "published_at": "2027-01-01T10:00:00Z",
+                "body": "First beta",
+                "assets": [
+                  {"name": "bike-studio-v0.12.0-beta.1.apk", "browser_download_url": "https://github.com/jimbasilio/bike-studio/releases/download/v0.12.0-beta.1/bike-studio-v0.12.0-beta.1.apk", "size": 940000}
+                ]
+              }
+            ]
+        """.trimIndent()
+        val app = AppUpdateEngine.defaultTrackedApps.first { it.isSelf }
+
+        // Stable-only channel ignores both prerelease=true and unflagged -beta tags
+        val stableReleases = AppUpdateEngine.parseReleasesJson(json, app.assetRegex, includePrereleases = false)
+        assertEquals(listOf("v0.11.6"), stableReleases.map { it.tagName })
+
+        // Beta channel includes both and ranks v0.12.0-beta.2 above the newer-dated v0.11.6 hotfix
+        val betaReleases = AppUpdateEngine.parseReleasesJson(json, app.assetRegex, includePrereleases = true)
+        assertTrue(betaReleases.first { it.tagName == "v0.12.0-beta.2" }.prerelease)
+        val fromStable = AppUpdateEngine.evaluateApp(app, "0.11.5", 19L, betaReleases)
+        assertTrue(fromStable.hasUpdate)
+        assertEquals("v0.12.0-beta.2", fromStable.latestRelease?.tagName)
+
+        // Turning beta OFF while on v0.12.0-beta.1 never offers a downgrade to v0.11.6
+        val onBetaStableOnly = AppUpdateEngine.evaluateApp(app, "0.12.0-beta.1", 20L, stableReleases)
+        assertFalse(onBetaStableOnly.hasUpdate)
+        assertTrue(AppUpdateEngine.isPrereleaseVersion("0.12.0-beta.1"))
+        assertFalse(AppUpdateEngine.isPrereleaseVersion("0.11.6"))
+    }
+
+    @Test
+    fun versionOrderingCoversBetaRcAndNumericBetaSequence() {
+        val sequence = listOf(
+            "0.11.5",
+            "0.12.0-beta.1",
+            "0.12.0-beta.2",
+            "0.12.0-beta.10",
+            "0.12.0-rc.1",
+            "0.12.0",
+        )
+        for (i in 0 until sequence.lastIndex) {
+            assertTrue(
+                "Expected ${sequence[i + 1]} > ${sequence[i]}",
+                AppUpdateEngine.compareVersions(sequence[i + 1], sequence[i]) > 0,
+            )
+        }
+        assertEquals(0, AppUpdateEngine.compareVersions("v1.7.0-rc.2", "1.7.0-rc2"))
+    }
 }

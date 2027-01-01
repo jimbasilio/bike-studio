@@ -243,6 +243,8 @@ object AppUpdateEngine {
         return pa.identifiers.size.compareTo(pb.identifiers.size)
     }
 
+    fun isPrereleaseVersion(raw: String?): Boolean = parseVersion(raw)?.prerelease != null
+
     /**
      * Returns > 0 if [candidate] is newer than [installed], 0 if equal/uncomparable, < 0 if older.
      * Pre-release qualifiers (such as `-rc4`, `-beta.1`, `-dev.*`) rank below the matching stable release.
@@ -264,11 +266,10 @@ object AppUpdateEngine {
         for (i in 0 until array.length()) {
             val obj = array.optJSONObject(i) ?: continue
             if (obj.optBoolean("draft", false)) continue
-            val isPre = obj.optBoolean("prerelease", false)
-            if (isPre && !includePrereleases) continue
-
             val tag = obj.optString("tag_name", "").trim()
             if (tag.isEmpty()) continue
+            val isPre = obj.optBoolean("prerelease", false) || isPrereleaseVersion(tag)
+            if (isPre && !includePrereleases) continue
             val name = obj.optString("name", "").trim().ifEmpty { tag }
             val publishedRaw = obj.optString("published_at", "").trim()
             val publishedDate = if (publishedRaw.length >= 10) publishedRaw.substring(0, 10) else ""
@@ -433,7 +434,7 @@ object AppUpdateEngine {
             val header = buildString {
                 append(rel.tagName)
                 if (rel.publishedDate.isNotEmpty()) append("  ·  ").append(rel.publishedDate)
-                if (rel.prerelease) append("  (Pre-release)")
+                if (rel.prerelease) append("  (Beta)")
             }
             "$header\n${formatChangelog(rel.body)}"
         }
@@ -453,6 +454,7 @@ object AppUpdateEngine {
         prefs: StudioPreferences,
         tracked: List<TrackedApp> = defaultTrackedApps,
         apiLevel: Int = Build.VERSION.SDK_INT,
+        includePrereleases: Boolean = prefs.includeBetaUpdates,
     ): List<AppUpdateStatus> {
         val pm = context.packageManager
         val results = mutableListOf<AppUpdateStatus>()
@@ -494,7 +496,7 @@ object AppUpdateEngine {
                 val cached = prefs.cachedReleasesJson(app.repo)
                 if (cached != null) {
                     val releases = try {
-                        parseReleasesJson(cached, app.assetRegex, false, app.prereleaseAssetRegex)
+                        parseReleasesJson(cached, app.assetRegex, includePrereleases, app.prereleaseAssetRegex)
                     } catch (_: Exception) {
                         emptyList()
                     }
@@ -514,7 +516,7 @@ object AppUpdateEngine {
                 }
             } else {
                 val releases = try {
-                    parseReleasesJson(fetch.json ?: "[]", app.assetRegex, false, app.prereleaseAssetRegex)
+                    parseReleasesJson(fetch.json ?: "[]", app.assetRegex, includePrereleases, app.prereleaseAssetRegex)
                 } catch (ex: Exception) {
                     results.add(
                         AppUpdateStatus(
@@ -545,6 +547,7 @@ object AppUpdateEngine {
         prefs: StudioPreferences,
         tracked: List<TrackedApp> = defaultTrackedApps,
         apiLevel: Int = Build.VERSION.SDK_INT,
+        includePrereleases: Boolean = prefs.includeBetaUpdates,
     ): List<AppUpdateStatus> {
         val pm = context.packageManager
         val results = mutableListOf<AppUpdateStatus>()
@@ -579,7 +582,7 @@ object AppUpdateEngine {
             val cached = prefs.cachedReleasesJson(app.repo)
             val releases = if (cached != null) {
                 try {
-                    parseReleasesJson(cached, app.assetRegex, false, app.prereleaseAssetRegex)
+                    parseReleasesJson(cached, app.assetRegex, includePrereleases, app.prereleaseAssetRegex)
                 } catch (_: Exception) {
                     emptyList()
                 }

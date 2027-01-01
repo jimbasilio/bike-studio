@@ -1506,14 +1506,20 @@ class StudioActivity : Activity() {
 
     private fun triggerUpdateCheck() {
         if (checkingUpdates) return
+        val startedWithBetas = prefs.includeBetaUpdates
         checkingUpdates = true
         renderUpdatesUi()
         updateExecutor.execute {
-            val fresh = AppUpdateEngine.checkInstalledApps(this, prefs)
+            val fresh = AppUpdateEngine.checkInstalledApps(this, prefs, includePrereleases = startedWithBetas)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
-                updateStatuses = fresh
                 checkingUpdates = false
+                updateStatuses = if (prefs.includeBetaUpdates == startedWithBetas) {
+                    fresh
+                } else {
+                    // Beta toggle changed while check was in flight; re-evaluate cached raw releases immediately.
+                    AppUpdateEngine.loadCachedStatuses(this, prefs)
+                }
                 renderUpdatesUi()
             }
         }
@@ -1541,6 +1547,10 @@ class StudioActivity : Activity() {
             },
             onUpdateAll = { statuses ->
                 apkInstaller.startBatch(statuses)
+            },
+            onToggleBetaUpdates = { enabled ->
+                prefs.includeBetaUpdates = enabled
+                refreshCachedUpdates()
             },
             onGetApps = {
                 handleGetApps()

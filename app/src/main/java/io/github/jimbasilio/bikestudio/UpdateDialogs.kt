@@ -2,6 +2,7 @@ package io.github.jimbasilio.bikestudio
 
 import android.app.Activity
 import android.app.Dialog
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
@@ -13,6 +14,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -26,6 +28,7 @@ class UpdateDialogController(
     private val onRequestInstallPermission: () -> Unit,
     private val onUpdateOne: (AppUpdateStatus) -> Unit,
     private val onUpdateAll: (List<AppUpdateStatus>) -> Unit,
+    private val onToggleBetaUpdates: (Boolean) -> Unit = {},
     private val onGetApps: () -> Unit = {},
     private val onDismissProgress: () -> Unit = {},
     private val onDismissed: () -> Unit,
@@ -305,13 +308,74 @@ class UpdateDialogController(
         }
 
         bodyContainer.addView(
+            buildBetaChannelRow(busy),
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = StudioTheme.dp(activity, 6)
+                bottomMargin = StudioTheme.dp(activity, 10)
+            },
+        )
+
+        bodyContainer.addView(
             StudioTheme.label(
                 activity,
                 "Ride apps update here (Android asks you to confirm each install). For Netflix, Spotify, or music apps, tap More Apps.",
                 14f,
                 StudioTheme.MUTED,
-            ).apply { setPadding(0, StudioTheme.dp(activity, 6), 0, 0) },
+            ).apply { setPadding(0, StudioTheme.dp(activity, 4), 0, 0) },
         )
+    }
+
+    private fun buildBetaChannelRow(busy: Boolean): LinearLayout {
+        val enabled = prefs.includeBetaUpdates
+        val row = StudioTheme.row(activity).apply {
+            background = StudioTheme.surface(
+                activity,
+                StudioTheme.TOOL_TOP,
+                StudioTheme.TOOL_BOT,
+                if (enabled) StudioTheme.LAVENDER else StudioTheme.TOOL_STROKE,
+                16,
+            )
+            setPadding(
+                StudioTheme.dp(activity, 20),
+                StudioTheme.dp(activity, 14),
+                StudioTheme.dp(activity, 20),
+                StudioTheme.dp(activity, 14),
+            )
+        }
+        val textCol = StudioTheme.column(activity)
+        textCol.addView(StudioTheme.label(activity, "Include beta updates", 17f, StudioTheme.WHITE, bold = true))
+        textCol.addView(
+            StudioTheme.label(
+                activity,
+                "Get early versions first. They may have bugs.",
+                14f,
+                StudioTheme.MUTED,
+            ).apply { setPadding(0, StudioTheme.dp(activity, 2), 0, 0) },
+        )
+        row.addView(textCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+        val toggle = Switch(activity).apply {
+            isChecked = enabled
+            isEnabled = !busy
+            contentDescription = "Include beta updates"
+            thumbTintList = ColorStateList.valueOf(if (enabled) StudioTheme.YELLOW else StudioTheme.MUTED)
+            trackTintList = ColorStateList.valueOf(if (enabled) 0x94f5c144.toInt() else 0x55ffffff)
+            setOnCheckedChangeListener { _, checked ->
+                if (!busy) onToggleBetaUpdates(checked)
+            }
+        }
+        row.addView(
+            toggle,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                leftMargin = StudioTheme.dp(activity, 16)
+            },
+        )
+        if (!busy) {
+            StudioTheme.bindTouch(activity, row, 16) {
+                toggle.isChecked = !toggle.isChecked
+            }
+        }
+        return row
     }
 
     private fun disclosureIcon(expanded: Boolean) =
@@ -540,6 +604,34 @@ class UpdateDialogController(
         val infoCol = StudioTheme.column(activity)
         val titleLine = StudioTheme.row(activity)
         titleLine.addView(StudioTheme.label(activity, status.app.displayName, 21f, StudioTheme.WHITE, bold = true))
+        val isInstalledBeta = status.isInstalled && AppUpdateEngine.isPrereleaseVersion(status.installedVersion)
+        val isBetaUpdate = status.hasUpdate && status.latestRelease?.prerelease == true
+        if (isBetaUpdate || isInstalledBeta) {
+            val badgeText = if (isBetaUpdate) "BETA UPDATE" else "BETA"
+            val badge = StudioTheme.label(activity, badgeText, 12f, StudioTheme.LAVENDER, bold = true).apply {
+                gravity = Gravity.CENTER
+                letterSpacing = 0.08f
+                background = StudioTheme.surface(
+                    activity,
+                    StudioTheme.TOOL_TOP,
+                    StudioTheme.TOOL_BOT,
+                    StudioTheme.LAVENDER,
+                    8,
+                )
+                setPadding(
+                    StudioTheme.dp(activity, 9),
+                    StudioTheme.dp(activity, 3),
+                    StudioTheme.dp(activity, 9),
+                    StudioTheme.dp(activity, 3),
+                )
+            }
+            titleLine.addView(
+                badge,
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    leftMargin = StudioTheme.dp(activity, 10)
+                },
+            )
+        }
         infoCol.addView(titleLine)
 
         val installedLabel = AppUpdateEngine.formatVersionLabel(status.installedVersion)
@@ -567,6 +659,8 @@ class UpdateDialogController(
             }
 
             status.error != null -> "$installedLabel  ·  ${status.error}" to StudioTheme.ORANGE
+            isInstalledBeta && !prefs.includeBetaUpdates ->
+                "$installedLabel installed  ·  Next full release will appear here" to StudioTheme.SUBTITLE
             status.latestRelease == null -> "$installedLabel  ·  No published release yet" to StudioTheme.MUTED
             else -> "$installedLabel installed" to StudioTheme.MUTED
         }
