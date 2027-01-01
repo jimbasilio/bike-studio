@@ -31,6 +31,11 @@ reviews:
         - PackageInstaller, BroadcastReceiver, and activity lifecycle races or leaks.
         - AppUpdateEngine security: HTTPS-only GitHub release URLs, prerelease filtering, and preserving app data on upgrades.
         - Ignore formatting nitpicks and i18n/hardcoded-string warnings.
+        - For UI changes, expect screenshots to be pasted in the PR description. Do NOT ask contributors to commit screenshots to `docs/images/` (the maintainer refreshes `docs/images/` on release).
+    - path: "docs/images/**"
+      instructions: |
+        Contributors should paste UI screenshots into the GitHub PR description instead of committing them to `docs/images/`.
+        Flag PR or preview screenshots (e.g., builds showing "Finish setup" or uncompressed multi-MB PNGs) and recommend keeping `docs/images/` updates for clean maintainer release captures in compact formats (WebP/JPEG/optimized PNG).
     - path: "app/src/test/**"
       instructions: "Focus on test assertions, edge cases, and catching regressions in updater parsing, semver comparison, and bike health checks."
     - path: "scripts/**"
