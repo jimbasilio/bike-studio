@@ -202,7 +202,7 @@ class ApkInstaller(
         }
         val release = next.latestRelease
         val url = release?.apkDownloadUrl
-        if (release == null || url == null || !AppUpdateEngine.isAllowedDownloadUrl(url)) {
+        if (release == null || url == null || !AppUpdateEngine.isAllowedDownloadUrl(url, next.app.source, next.app.packageName)) {
             activeItem = null
             queue.clear()
             emit(
@@ -240,6 +240,8 @@ class ApkInstaller(
                     downloadUrl = url,
                     expectedSize = release.apkSizeBytes,
                     fileName = "${next.app.packageName}-${release.tagName}.apk",
+                    source = next.app.source,
+                    packageName = next.app.packageName,
                 ) { read, total ->
                     emit(
                         InstallProgress.Downloading(
@@ -397,6 +399,8 @@ class ApkInstaller(
         downloadUrl: String,
         expectedSize: Long,
         fileName: String,
+        source: UpdateSource,
+        packageName: String,
         onProgress: (Long, Long) -> Unit,
     ): File {
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
@@ -412,7 +416,7 @@ class ApkInstaller(
         var conn: HttpURLConnection? = null
         try {
             while (true) {
-                if (!AppUpdateEngine.isAllowedDownloadUrl(currentUrl)) {
+                if (!AppUpdateEngine.isAllowedDownloadUrl(currentUrl, source, packageName)) {
                     throw SecurityException("Blocked untrusted download link.")
                 }
                 conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
@@ -495,7 +499,7 @@ class ApkInstaller(
         val candidateDigests = extractSigningDigests(archiveInfo)
         if (!signaturesMatch(installedDigests, candidateDigests)) {
             throw SecurityException(
-                "Security check failed — installed $displayName was signed differently than this official release.",
+                "$displayName was installed from another source (signed differently). Update it there instead.",
             )
         }
         val installedCode = versionCodeOf(installedInfo)
@@ -854,7 +858,7 @@ class ApkInstaller(
                 status == PackageInstaller.STATUS_FAILURE_CONFLICT ||
                     upper.contains("UPDATE_INCOMPATIBLE") ||
                     upper.contains("SIGNATURES") ->
-                    "Security check failed — installed $displayName was signed differently than this official release."
+                    "$displayName was installed from another source (signed differently). Update it there instead."
                 upper.contains("VERSION_DOWNGRADE") ->
                     "This $displayName update is older than the version already installed."
                 status == PackageInstaller.STATUS_FAILURE_STORAGE ->

@@ -5,12 +5,23 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
 import java.util.Locale
+
+enum class UpdateSource {
+    GITHUB,
+    FDROID,
+}
+
+enum class UpdateGroup {
+    RIDE,
+    OTHER,
+}
 
 data class TrackedApp(
     val packageName: String,
@@ -21,6 +32,8 @@ data class TrackedApp(
     val isSelf: Boolean = false,
     val minSdk: Int = 24,
     val onlyIfInstalled: Boolean = false,
+    val source: UpdateSource = UpdateSource.GITHUB,
+    val group: UpdateGroup = UpdateGroup.RIDE,
 ) {
     fun isSupportedOn(apiLevel: Int): Boolean = apiLevel >= minSdk
 
@@ -45,6 +58,8 @@ data class ReleaseInfo(
     val apkSizeBytes: Long,
     /** SHA-256 GitHub published for the file, when it has one. */
     val apkSha256: String? = null,
+    /** Numeric Android versionCode when the feed provides one (e.g. F-Droid). */
+    val versionCode: Long? = null,
 )
 
 data class AppUpdateStatus(
@@ -96,8 +111,7 @@ object AppUpdateEngine {
             packageName = AppCatalog.PKG_AFFERFREE,
             displayName = "AfferFree",
             repo = "doudar/AfferFree",
-            assetRegex = Regex("^AfferFree-.*(?:-usb(?:-release|-signed)?|-release|-signed|-test-key)\\.apk$", RegexOption.IGNORE_CASE),
-            prereleaseAssetRegex = Regex("^AfferFree-.*\\.apk$", RegexOption.IGNORE_CASE),
+            assetRegex = Regex("^AfferFree-.*\\.apk$", RegexOption.IGNORE_CASE),
             minSdk = 26,
             onlyIfInstalled = true,
         ),
@@ -109,23 +123,161 @@ object AppUpdateEngine {
             isSelf = true,
             minSdk = 24,
         ),
+        TrackedApp(
+            packageName = "org.smarttube.stable",
+            displayName = "SmartTube",
+            repo = "yuliskov/SmartTube",
+            assetRegex = Regex("^SmartTube_stable_.*\\.apk$", RegexOption.IGNORE_CASE),
+            minSdk = 21,
+            onlyIfInstalled = true,
+            group = UpdateGroup.OTHER,
+        ),
+        TrackedApp(
+            packageName = "com.metrolist.music",
+            displayName = "Metrolist",
+            repo = "MetrolistGroup/Metrolist",
+            assetRegex = Regex("^Metrolist\\.apk$", RegexOption.IGNORE_CASE),
+            minSdk = 24,
+            onlyIfInstalled = true,
+            group = UpdateGroup.OTHER,
+        ),
+        TrackedApp(
+            packageName = "com.limelight",
+            displayName = "Moonlight",
+            repo = "moonlight-stream/moonlight-android",
+            assetRegex = Regex("^app-nonRoot-release\\.apk$", RegexOption.IGNORE_CASE),
+            minSdk = 21,
+            onlyIfInstalled = true,
+            group = UpdateGroup.OTHER,
+        ),
+        TrackedApp(
+            packageName = "dev.imranr.obtainium",
+            displayName = "Obtainium",
+            repo = "ImranR98/Obtainium",
+            assetRegex = Regex("^app-(?:(?:arm64-v8a|armeabi-v7a|x86_64|x86)-)?release\\.apk$", RegexOption.IGNORE_CASE),
+            minSdk = 26,
+            onlyIfInstalled = true,
+            group = UpdateGroup.OTHER,
+        ),
+        TrackedApp(
+            packageName = "dev.imranr.obtainium.fdroid",
+            displayName = "Obtainium",
+            repo = "ImranR98/Obtainium",
+            assetRegex = Regex("^app-(?:(?:arm64-v8a|armeabi-v7a|x86_64|x86)-)?fdroid-release\\.apk$", RegexOption.IGNORE_CASE),
+            minSdk = 26,
+            onlyIfInstalled = true,
+            group = UpdateGroup.OTHER,
+        ),
+        TrackedApp(
+            packageName = "com.looker.droidify",
+            displayName = "Droid-ify",
+            repo = "Droid-ify/client",
+            assetRegex = Regex("^app-release\\.apk$", RegexOption.IGNORE_CASE),
+            minSdk = 24,
+            onlyIfInstalled = true,
+            group = UpdateGroup.OTHER,
+        ),
+        TrackedApp(
+            packageName = AppCatalog.PKG_AURORA,
+            displayName = "Aurora Store",
+            repo = "fdroid/${AppCatalog.PKG_AURORA}",
+            assetRegex = Regex("^com\\.aurora\\.store_\\d+\\.apk$"),
+            minSdk = 21,
+            onlyIfInstalled = true,
+            source = UpdateSource.FDROID,
+            group = UpdateGroup.OTHER,
+        ),
     )
 
-    fun isAllowedDownloadUrl(rawUrl: String?): Boolean {
+    fun isAllowedDownloadUrl(
+        rawUrl: String?,
+        source: UpdateSource = UpdateSource.GITHUB,
+        packageName: String? = null,
+    ): Boolean {
         if (rawUrl.isNullOrBlank()) return false
         return try {
             val uri = URI(rawUrl)
-            val scheme = uri.scheme?.lowercase() ?: return false
-            val host = uri.host?.lowercase() ?: return false
-            scheme == "https" && (
-                host == "github.com" ||
-                    host.endsWith(".github.com") ||
-                    host == "githubusercontent.com" ||
-                    host.endsWith(".githubusercontent.com")
-                )
+            val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return false
+            val host = uri.host?.lowercase(Locale.ROOT) ?: return false
+            if (scheme != "https" || uri.userInfo != null) return false
+            if (uri.port != -1 && uri.port != 443) return false
+            when (source) {
+                UpdateSource.GITHUB ->
+                    host == "github.com" ||
+                        host.endsWith(".github.com") ||
+                        host == "githubusercontent.com" ||
+                        host.endsWith(".githubusercontent.com")
+                UpdateSource.FDROID -> {
+                    if (host != "f-droid.org") return false
+                    val path = uri.rawPath ?: return false
+                    val pkgPattern = packageName?.let { Regex.escape(it) } ?: "[A-Za-z0-9._]+"
+                    Regex("^/repo/${pkgPattern}_\\d+\\.apk$").matches(path)
+                }
+            }
         } catch (_: Exception) {
             false
         }
+    }
+
+    internal data class CandidateAsset(
+        val fileName: String,
+        val downloadUrl: String,
+        val sizeBytes: Long,
+        val sha256: String?,
+    )
+
+    private val ABI_PATTERNS: List<Pair<Regex, String>> = listOf(
+        Regex("""(?:^|[._-])(arm64[-_]?v8a|aarch64|arm64)(?=$|[._-])""", RegexOption.IGNORE_CASE) to "arm64-v8a",
+        Regex("""(?:^|[._-])(armeabi[-_]?v7a|armv7a?|arm32)(?=$|[._-])""", RegexOption.IGNORE_CASE) to "armeabi-v7a",
+        Regex("""(?:^|[._-])(x86_64|x86-64|amd64)(?=$|[._-])""", RegexOption.IGNORE_CASE) to "x86_64",
+        Regex("""(?:^|[._-])x86(?=$|[._-])""", RegexOption.IGNORE_CASE) to "x86",
+        Regex("""(?:^|[._-])armeabi(?=$|[._-])""", RegexOption.IGNORE_CASE) to "armeabi",
+    )
+
+    /** Extracts a canonical Android ABI from an asset filename, or null for universal/untagged files. */
+    internal fun extractAssetAbi(fileName: String): String? {
+        val base = fileName.substringBeforeLast('.')
+        for ((pattern, abi) in ABI_PATTERNS) {
+            if (pattern.containsMatchIn(base)) return abi
+        }
+        return null
+    }
+
+    /**
+     * Picks the best matching asset for [supportedAbis], preferring [installedAbi] first (for
+     * split-ABI upgrades like Flutter apps) and rejecting APKs tagged for unsupported ABIs.
+     */
+    internal fun selectBestAsset(
+        candidates: List<CandidateAsset>,
+        supportedAbis: List<String>,
+        installedAbi: String? = null,
+    ): CandidateAsset? {
+        if (candidates.isEmpty()) return null
+        val preferred = buildList {
+            if (installedAbi != null && installedAbi in supportedAbis) add(installedAbi)
+            for (abi in supportedAbis) {
+                if (abi !in this) add(abi)
+            }
+        }
+        var best: CandidateAsset? = null
+        var bestRank = Int.MAX_VALUE
+        for (candidate in candidates) {
+            val abi = extractAssetAbi(candidate.fileName)
+            val rank = when {
+                abi == null -> preferred.size
+                preferred.isEmpty() -> continue
+                else -> {
+                    val idx = preferred.indexOf(abi)
+                    if (idx < 0) continue
+                    idx
+                }
+            }
+            if (rank < bestRank) {
+                bestRank = rank
+                best = candidate
+            }
+        }
+        return best
     }
 
     internal data class Prerelease(val rank: Int, val identifiers: List<String>)
@@ -260,6 +412,8 @@ object AppUpdateEngine {
         assetRegex: Regex,
         includePrereleases: Boolean = false,
         prereleaseAssetRegex: Regex? = null,
+        supportedAbis: List<String> = emptyList(),
+        installedAbi: String? = null,
     ): List<ReleaseInfo> {
         val array = JSONArray(json)
         val out = mutableListOf<ReleaseInfo>()
@@ -275,10 +429,7 @@ object AppUpdateEngine {
             val publishedDate = if (publishedRaw.length >= 10) publishedRaw.substring(0, 10) else ""
             val body = obj.optString("body", "").trim()
 
-            var matchedName: String? = null
-            var matchedUrl: String? = null
-            var matchedSize = 0L
-            var matchedSha: String? = null
+            var chosen: CandidateAsset? = null
             val assets = obj.optJSONArray("assets")
             if (assets != null) {
                 val patterns = if (includePrereleases && prereleaseAssetRegex != null) {
@@ -286,18 +437,30 @@ object AppUpdateEngine {
                 } else {
                     listOf(assetRegex)
                 }
-                outer@ for (pattern in patterns) {
+                for (pattern in patterns) {
+                    val matched = mutableListOf<CandidateAsset>()
                     for (a in 0 until assets.length()) {
                         val asset = assets.optJSONObject(a) ?: continue
                         val fileName = asset.optString("name", "").trim()
                         val url = asset.optString("browser_download_url", "").trim()
-                        if (pattern.matches(fileName) && isAllowedDownloadUrl(url)) {
-                            matchedName = fileName
-                            matchedUrl = url
-                            matchedSize = asset.optLong("size", 0L)
-                            matchedSha = parseSha256Digest(asset.optString("digest", ""))
-                            break@outer
+                        if (pattern.matches(fileName) && isAllowedDownloadUrl(url, UpdateSource.GITHUB)) {
+                            matched.add(
+                                CandidateAsset(
+                                    fileName = fileName,
+                                    downloadUrl = url,
+                                    sizeBytes = asset.optLong("size", 0L),
+                                    sha256 = parseSha256Digest(asset.optString("digest", "")),
+                                ),
+                            )
                         }
+                    }
+                    if (matched.isNotEmpty()) {
+                        chosen = if (supportedAbis.isNotEmpty()) {
+                            selectBestAsset(matched, supportedAbis, installedAbi)
+                        } else {
+                            matched.first()
+                        }
+                        if (chosen != null) break
                     }
                 }
             }
@@ -309,14 +472,60 @@ object AppUpdateEngine {
                     publishedDate = publishedDate,
                     body = body,
                     prerelease = isPre,
-                    apkName = matchedName,
-                    apkDownloadUrl = matchedUrl,
-                    apkSizeBytes = matchedSize,
-                    apkSha256 = matchedSha,
+                    apkName = chosen?.fileName,
+                    apkDownloadUrl = chosen?.downloadUrl,
+                    apkSizeBytes = chosen?.sizeBytes ?: 0L,
+                    apkSha256 = chosen?.sha256,
                 ),
             )
         }
         return out
+    }
+
+    /** Parses F-Droid's lightweight package metadata JSON (`api/v1/packages/<pkg>`). */
+    fun parseFdroidPackageJson(
+        packageName: String,
+        json: String,
+        includePrereleases: Boolean = false,
+    ): List<ReleaseInfo> {
+        val obj = JSONObject(json)
+        val suggested = obj.optLong("suggestedVersionCode", 0L)
+        val packages = obj.optJSONArray("packages") ?: return emptyList()
+        val entries = mutableListOf<Pair<Long, String>>()
+        for (i in 0 until packages.length()) {
+            val item = packages.optJSONObject(i) ?: continue
+            val code = item.optLong("versionCode", 0L)
+            val name = item.optString("versionName", "").trim()
+            if (code > 0L && name.isNotEmpty()) {
+                entries.add(code to name)
+            }
+        }
+        if (entries.isEmpty()) return emptyList()
+        val chosen = if (includePrereleases) {
+            entries.maxByOrNull { it.first }
+        } else {
+            entries.firstOrNull { it.first == suggested }
+                ?: entries.filter { suggested <= 0L || it.first <= suggested }.maxByOrNull { it.first }
+        } ?: return emptyList()
+
+        val (code, versionName) = chosen
+        val fileName = "${packageName}_$code.apk"
+        val url = "https://f-droid.org/repo/$fileName"
+        if (!isAllowedDownloadUrl(url, UpdateSource.FDROID, packageName)) return emptyList()
+        return listOf(
+            ReleaseInfo(
+                tagName = versionName,
+                title = versionName,
+                publishedDate = "",
+                body = "",
+                prerelease = suggested > 0L && code > suggested,
+                apkName = fileName,
+                apkDownloadUrl = url,
+                apkSizeBytes = 0L,
+                apkSha256 = null,
+                versionCode = code,
+            ),
+        )
     }
 
     /** Reads GitHub's "sha256:<hex>" asset digest; null when absent or in another format. */
@@ -356,15 +565,27 @@ object AppUpdateEngine {
         }
         val sorted = installable.sortedWith(
             Comparator { a, b ->
-                val cmp = compareParsed(b.second, a.second)
-                if (cmp != 0) cmp else b.first.publishedDate.compareTo(a.first.publishedDate)
+                val vcA = a.first.versionCode
+                val vcB = b.first.versionCode
+                if (vcA != null && vcB != null && vcA != vcB) {
+                    vcB.compareTo(vcA)
+                } else {
+                    val cmp = compareParsed(b.second, a.second)
+                    if (cmp != 0) cmp else b.first.publishedDate.compareTo(a.first.publishedDate)
+                }
             },
         )
         val latest = sorted.firstOrNull()?.first
         val installedParsed = if (isInstalled) parseVersion(installedVersion) else null
-        val newer = if (isInstalled && installedParsed != null) {
+        val newer = if (isInstalled) {
             sorted.mapNotNull { (release, parsed) ->
-                if (compareParsed(parsed, installedParsed) > 0) release else null
+                val isNewer = when {
+                    release.versionCode != null && installedVersionCode > 0L ->
+                        release.versionCode > installedVersionCode
+                    installedParsed != null -> compareParsed(parsed, installedParsed) > 0
+                    else -> false
+                }
+                if (isNewer) release else null
             }
         } else {
             emptyList()
@@ -457,7 +678,9 @@ object AppUpdateEngine {
         includePrereleases: Boolean = prefs.includeBetaUpdates,
     ): List<AppUpdateStatus> {
         val pm = context.packageManager
+        val supportedAbis = deviceSupportedAbis()
         val results = mutableListOf<AppUpdateStatus>()
+        val fetchedFeeds = mutableMapOf<String, FetchResult>()
 
         for (app in tracked) {
             val pkgInfo = try {
@@ -489,17 +712,14 @@ object AppUpdateEngine {
             }
             val installedVersion = pkgInfo?.versionName?.trim().orEmpty().ifEmpty { if (isInstalled) "0.0.0" else "" }
             val installedCode = versionCodeOf(pkgInfo)
+            val installedAbi = installedAbiOf(pkgInfo)
 
-            val fetch = fetchReleasesJson(app.repo, prefs)
+            val fetch = fetchedFeeds.getOrPut(app.repo) { fetchAppFeed(app, prefs) }
             if (fetch.error != null) {
                 // Fall back to cached data if available so offline checks stay helpful.
                 val cached = prefs.cachedReleasesJson(app.repo)
                 if (cached != null) {
-                    val releases = try {
-                        parseReleasesJson(cached, app.assetRegex, includePrereleases, app.prereleaseAssetRegex)
-                    } catch (_: Exception) {
-                        emptyList()
-                    }
+                    val releases = parseAppFeed(app, cached, includePrereleases, supportedAbis, installedAbi)
                     results.add(evaluateApp(app, installedVersion, installedCode, releases, isInstalled).copy(error = fetch.error))
                 } else {
                     results.add(
@@ -515,9 +735,10 @@ object AppUpdateEngine {
                     )
                 }
             } else {
+                val raw = fetch.json ?: if (app.source == UpdateSource.FDROID) "{}" else "[]"
                 val releases = try {
-                    parseReleasesJson(fetch.json ?: "[]", app.assetRegex, includePrereleases, app.prereleaseAssetRegex)
-                } catch (ex: Exception) {
+                    parseAppFeedOrThrow(app, raw, includePrereleases, supportedAbis, installedAbi)
+                } catch (_: Exception) {
                     results.add(
                         AppUpdateStatus(
                             app = app,
@@ -550,6 +771,7 @@ object AppUpdateEngine {
         includePrereleases: Boolean = prefs.includeBetaUpdates,
     ): List<AppUpdateStatus> {
         val pm = context.packageManager
+        val supportedAbis = deviceSupportedAbis()
         val results = mutableListOf<AppUpdateStatus>()
         for (app in tracked) {
             val pkgInfo = try {
@@ -579,19 +801,68 @@ object AppUpdateEngine {
             }
             val installedVersion = pkgInfo?.versionName?.trim().orEmpty().ifEmpty { if (isInstalled) "0.0.0" else "" }
             val installedCode = versionCodeOf(pkgInfo)
+            val installedAbi = installedAbiOf(pkgInfo)
             val cached = prefs.cachedReleasesJson(app.repo)
             val releases = if (cached != null) {
-                try {
-                    parseReleasesJson(cached, app.assetRegex, includePrereleases, app.prereleaseAssetRegex)
-                } catch (_: Exception) {
-                    emptyList()
-                }
+                parseAppFeed(app, cached, includePrereleases, supportedAbis, installedAbi)
             } else {
                 emptyList()
             }
             results.add(evaluateApp(app, installedVersion, installedCode, releases, isInstalled))
         }
         return sortStatuses(results)
+    }
+
+    private fun parseAppFeed(
+        app: TrackedApp,
+        raw: String,
+        includePrereleases: Boolean,
+        supportedAbis: List<String>,
+        installedAbi: String?,
+    ): List<ReleaseInfo> = try {
+        parseAppFeedOrThrow(app, raw, includePrereleases, supportedAbis, installedAbi)
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    private fun parseAppFeedOrThrow(
+        app: TrackedApp,
+        raw: String,
+        includePrereleases: Boolean,
+        supportedAbis: List<String>,
+        installedAbi: String?,
+    ): List<ReleaseInfo> = when (app.source) {
+        UpdateSource.GITHUB -> parseReleasesJson(
+            raw,
+            app.assetRegex,
+            includePrereleases,
+            app.prereleaseAssetRegex,
+            supportedAbis,
+            installedAbi,
+        )
+        UpdateSource.FDROID -> parseFdroidPackageJson(app.packageName, raw, includePrereleases)
+    }
+
+    private fun fetchAppFeed(app: TrackedApp, prefs: StudioPreferences): FetchResult = when (app.source) {
+        UpdateSource.GITHUB -> fetchReleasesJson(app.repo, prefs)
+        UpdateSource.FDROID -> fetchFdroidJson(app.packageName, app.repo, prefs)
+    }
+
+    private fun deviceSupportedAbis(): List<String> = try {
+        Build.SUPPORTED_ABIS?.filter { it.isNotBlank() }.orEmpty()
+    } catch (_: Throwable) {
+        emptyList()
+    }
+
+    private fun installedAbiOf(pkgInfo: PackageInfo?): String? {
+        val dir = pkgInfo?.applicationInfo?.nativeLibraryDir ?: return null
+        return when (dir.substringAfterLast('/').lowercase(Locale.ROOT)) {
+            "arm64" -> "arm64-v8a"
+            "arm" -> "armeabi-v7a"
+            "x86_64" -> "x86_64"
+            "x86" -> "x86"
+            else -> null
+        }
     }
 
     private fun needsSharedAfferFree(pm: PackageManager): Boolean {
@@ -627,6 +898,7 @@ object AppUpdateEngine {
     private fun sortStatuses(statuses: List<AppUpdateStatus>): List<AppUpdateStatus> =
         statuses.sortedWith(
             compareByDescending<AppUpdateStatus> { it.isInstalled }
+                .thenBy { it.app.group.ordinal }
                 .thenByDescending { it.hasUpdate }
                 .thenBy {
                     when {
@@ -689,6 +961,39 @@ object AppUpdateEngine {
                     FetchResult(json = "[]")
                 }
                 403 -> FetchResult(error = "Update server is busy — please try again in a few minutes")
+                else -> FetchResult(error = "Couldn't reach the update server — please try again")
+            }
+        } catch (_: Exception) {
+            FetchResult(error = "No internet connection — check Wi-Fi and tap Refresh")
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private fun fetchFdroidJson(packageName: String, cacheKey: String, prefs: StudioPreferences): FetchResult {
+        val apiUrl = "https://f-droid.org/api/v1/packages/$packageName"
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(apiUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 10_000
+                readTimeout = 15_000
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", USER_AGENT)
+                prefs.cachedEtag(cacheKey)?.let { setRequestProperty("If-None-Match", it) }
+            }
+            when (conn.responseCode) {
+                HttpURLConnection.HTTP_OK -> {
+                    val body = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
+                    val etag = conn.getHeaderField("ETag")
+                    prefs.saveReleasesCache(cacheKey, etag, body)
+                    FetchResult(json = body)
+                }
+                HttpURLConnection.HTTP_NOT_MODIFIED ->
+                    FetchResult(json = prefs.cachedReleasesJson(cacheKey) ?: "{}")
+                HttpURLConnection.HTTP_NOT_FOUND ->
+                    FetchResult(json = "{}")
+                403, 429 -> FetchResult(error = "Update server is busy — please try again in a few minutes")
                 else -> FetchResult(error = "Couldn't reach the update server — please try again")
             }
         } catch (_: Exception) {

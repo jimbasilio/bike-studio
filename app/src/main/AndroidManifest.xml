@@ -27,6 +27,14 @@
         <package android:name="dev.digitalducktape.openride.beta" />
         <package android:name="com.spop.poverlay" />
         <package android:name="com.spop.poverlay.beta" />
+        <package android:name="org.afferfree" />
+        <package android:name="org.smarttube.stable" />
+        <package android:name="com.metrolist.music" />
+        <package android:name="com.limelight" />
+        <package android:name="dev.imranr.obtainium" />
+        <package android:name="dev.imranr.obtainium.fdroid" />
+        <package android:name="com.looker.droidify" />
+        <package android:name="com.aurora.store" />
     </queries>
 
     <application

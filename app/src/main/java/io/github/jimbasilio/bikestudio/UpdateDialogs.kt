@@ -155,13 +155,16 @@ class UpdateDialogController(
         val lastChecked = prefs.lastUpdateCheckMs
         val availableCount = statuses.count { it.hasUpdate }
         val errorCount = statuses.count { it.error != null }
+        val hasOtherApps = statuses.any { it.isInstalled && it.app.group == UpdateGroup.OTHER }
+        val noun = if (hasOtherApps) "app" else "ride app"
+        val pluralNoun = if (hasOtherApps) "apps" else "ride apps"
         subtitleView.text = when {
             checking && lastChecked > 0L -> "Checking for updates…  ·  Last checked ${formatRecency(lastChecked)}"
             checking -> "Checking for updates…"
-            availableCount == 0 && errorCount > 0 -> "Couldn't check all ride apps  ·  Check Wi-Fi and tap Refresh"
-            availableCount == 0 -> "Ride apps up to date  ·  ${formatCheckedLabel(lastChecked)}"
-            availableCount == 1 -> "1 ride app update available  ·  ${formatCheckedLabel(lastChecked)}"
-            else -> "$availableCount ride app updates available  ·  ${formatCheckedLabel(lastChecked)}"
+            availableCount == 0 && errorCount > 0 -> "Couldn't check all $pluralNoun  ·  Check Wi-Fi and tap Refresh"
+            availableCount == 0 -> "${pluralNoun.replaceFirstChar { it.uppercase() }} up to date  ·  ${formatCheckedLabel(lastChecked)}"
+            availableCount == 1 -> "1 $noun update available  ·  ${formatCheckedLabel(lastChecked)}"
+            else -> "$availableCount $noun updates available  ·  ${formatCheckedLabel(lastChecked)}"
         }
 
         bodyContainer.removeAllViews()
@@ -267,17 +270,35 @@ class UpdateDialogController(
             return
         }
 
-        val installedList = statuses.filter { !it.isUnsupported && it.isInstalled }
+        val installedRideList = statuses.filter { !it.isUnsupported && it.isInstalled && it.app.group == UpdateGroup.RIDE }
+        val installedOtherList = statuses.filter { !it.isUnsupported && it.isInstalled && it.app.group == UpdateGroup.OTHER }
         val availableList = statuses.filter { !it.isUnsupported && !it.isInstalled }
         val unsupportedList = statuses.filter { it.isUnsupported }
 
-        for (status in installedList) {
+        for (status in installedRideList) {
             bodyContainer.addView(
                 buildAppCard(status, report, busy, canInstall, progress),
                 LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                     bottomMargin = StudioTheme.dp(activity, 14)
                 },
             )
+        }
+
+        if (installedOtherList.isNotEmpty()) {
+            bodyContainer.addView(
+                StudioTheme.label(activity, "OTHER APPS", 14f, StudioTheme.LAVENDER, bold = true).apply {
+                    letterSpacing = 0.14f
+                    setPadding(0, StudioTheme.dp(activity, 8), 0, StudioTheme.dp(activity, 10))
+                },
+            )
+            for (status in installedOtherList) {
+                bodyContainer.addView(
+                    buildAppCard(status, report, busy, canInstall, progress),
+                    LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                        bottomMargin = StudioTheme.dp(activity, 14)
+                    },
+                )
+            }
         }
 
         if (availableList.isNotEmpty()) {

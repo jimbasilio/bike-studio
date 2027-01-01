@@ -65,8 +65,9 @@ class MusicSetupTest {
         assertEquals(sha, release.apkSha256)
         assertTrue(AppUpdateEngine.evaluateApp(MusicSetup.metrolist, "", 0L, listOf(release), false).canFreshInstall)
         assertTrue(MusicSetup.metrolist.isSupportedOn(24))
-        // It looks after its own updates, so it stays out of Bike Studio's Updates list.
-        assertFalse(AppUpdateEngine.defaultTrackedApps.any { it.packageName == metrolist })
+        // Tracked in Updates only when already installed so riders who skip YouTube Music see no clutter.
+        val tracked = AppUpdateEngine.defaultTrackedApps.firstOrNull { it.packageName == metrolist }
+        assertTrue(tracked != null && tracked.onlyIfInstalled && tracked.group == UpdateGroup.OTHER)
     }
 
     @Test

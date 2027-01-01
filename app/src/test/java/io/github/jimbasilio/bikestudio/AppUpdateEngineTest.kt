@@ -275,7 +275,7 @@ class AppUpdateEngineTest {
             "INSTALL_FAILED_UPDATE_INCOMPATIBLE: Existing package signatures do not match",
             "Grupetto",
         )
-        assertTrue(msg.contains("Security check failed"))
+        assertTrue(msg.contains("another source"))
         assertTrue(msg.contains("signed differently"))
         assertTrue(msg.contains("Grupetto"))
     }
@@ -716,5 +716,134 @@ class AppUpdateEngineTest {
             )
         }
         assertEquals(0, AppUpdateEngine.compareVersions("v1.7.0-rc.2", "1.7.0-rc2"))
+    }
+
+    @Test
+    fun abiSelectionPrefersInstalledAndDeviceAbiAndRejectsIncompatibleBuilds() {
+        val smartTube = AppUpdateEngine.defaultTrackedApps.first { it.packageName == "org.smarttube.stable" }
+        val json = """
+            [
+              {
+                "tag_name": "33.07",
+                "draft": false,
+                "prerelease": true,
+                "published_at": "2027-01-02T00:00:00Z",
+                "body": "Beta build (different package ID)",
+                "assets": [
+                  {"name": "SmartTube_beta_33.07_arm64-v8a.apk", "browser_download_url": "https://github.com/yuliskov/SmartTube/releases/download/33.07/SmartTube_beta_33.07_arm64-v8a.apk", "size": 100}
+                ]
+              },
+              {
+                "tag_name": "33.07s",
+                "draft": false,
+                "prerelease": false,
+                "published_at": "2027-01-01T00:00:00Z",
+                "body": "Stable build",
+                "assets": [
+                  {"name": "SmartTube_stable_33.07_x86.apk", "browser_download_url": "https://github.com/yuliskov/SmartTube/releases/download/33.07s/SmartTube_stable_33.07_x86.apk", "size": 100},
+                  {"name": "SmartTube_stable_33.07_arm64-v8a.apk", "browser_download_url": "https://github.com/yuliskov/SmartTube/releases/download/33.07s/SmartTube_stable_33.07_arm64-v8a.apk", "size": 100},
+                  {"name": "SmartTube_stable_33.07_armeabi-v7a.apk", "browser_download_url": "https://github.com/yuliskov/SmartTube/releases/download/33.07s/SmartTube_stable_33.07_armeabi-v7a.apk", "size": 100},
+                  {"name": "SmartTube_stable_33.07_universal.apk", "browser_download_url": "https://github.com/yuliskov/SmartTube/releases/download/33.07s/SmartTube_stable_33.07_universal.apk", "size": 100}
+                ]
+              }
+            ]
+        """.trimIndent()
+
+        // Even with beta enabled, SmartTube_beta_* must never match org.smarttube.stable
+        val arm64Releases = AppUpdateEngine.parseReleasesJson(
+            json, smartTube.assetRegex, includePrereleases = true, supportedAbis = listOf("arm64-v8a", "armeabi-v7a"),
+        )
+        val stable64 = arm64Releases.first { it.tagName == "33.07s" }
+        assertEquals("SmartTube_stable_33.07_arm64-v8a.apk", stable64.apkName)
+        assertNull(arm64Releases.first { it.tagName == "33.07" }.apkDownloadUrl)
+
+        // 32-bit Bike Gen 2 picks armeabi-v7a
+        val arm32Releases = AppUpdateEngine.parseReleasesJson(
+            json, smartTube.assetRegex, includePrereleases = false, supportedAbis = listOf("armeabi-v7a"),
+        )
+        assertEquals("SmartTube_stable_33.07_armeabi-v7a.apk", arm32Releases.single().apkName)
+
+        // Arm64-only asset is rejected on a 32-bit device
+        val arm64Only = listOf(
+            AppUpdateEngine.CandidateAsset("app-arm64-v8a-release.apk", "https://github.com/o/r/a.apk", 10L, null),
+        )
+        assertNull(AppUpdateEngine.selectBestAsset(arm64Only, listOf("armeabi-v7a")))
+
+        // Installed ABI preference keeps split-ABI apps on their installed ABI
+        val obtainiumAssets = listOf(
+            AppUpdateEngine.CandidateAsset("app-release.apk", "https://github.com/o/r/u.apk", 10L, null),
+            AppUpdateEngine.CandidateAsset("app-armeabi-v7a-release.apk", "https://github.com/o/r/32.apk", 10L, null),
+            AppUpdateEngine.CandidateAsset("app-arm64-v8a-release.apk", "https://github.com/o/r/64.apk", 10L, null),
+        )
+        assertEquals(
+            "app-armeabi-v7a-release.apk",
+            AppUpdateEngine.selectBestAsset(obtainiumAssets, listOf("arm64-v8a", "armeabi-v7a"), installedAbi = "armeabi-v7a")?.fileName,
+        )
+        // x86_64 must not match x86
+        assertEquals("x86_64", AppUpdateEngine.extractAssetAbi("app-x86_64-release.apk"))
+        assertEquals("x86", AppUpdateEngine.extractAssetAbi("app-x86-release.apk"))
+    }
+
+    @Test
+    fun obtainiumFlavorsAndAfferFreeRegexesMatchCorrectAssets() {
+        val std = AppUpdateEngine.defaultTrackedApps.first { it.packageName == "dev.imranr.obtainium" }
+        val fdroid = AppUpdateEngine.defaultTrackedApps.first { it.packageName == "dev.imranr.obtainium.fdroid" }
+        assertTrue(std.assetRegex.matches("app-arm64-v8a-release.apk"))
+        assertTrue(std.assetRegex.matches("app-release.apk"))
+        assertFalse(std.assetRegex.matches("app-arm64-v8a-fdroid-release.apk"))
+        assertTrue(fdroid.assetRegex.matches("app-arm64-v8a-fdroid-release.apk"))
+        assertTrue(fdroid.assetRegex.matches("app-fdroid-release.apk"))
+        assertFalse(fdroid.assetRegex.matches("app-arm64-v8a-release.apk"))
+
+        val afferFree = AppUpdateEngine.defaultTrackedApps.first { it.packageName == AppCatalog.PKG_AFFERFREE }
+        assertTrue(afferFree.assetRegex.matches("AfferFree-0.3.7.apk"))
+        assertTrue(afferFree.assetRegex.matches("AfferFree-0.3.3-test-key.apk"))
+    }
+
+    @Test
+    fun fdroidAuroraStoreUsesSuggestedVersionCodeAndStrictAllowlist() {
+        val aurora = AppUpdateEngine.defaultTrackedApps.first { it.packageName == AppCatalog.PKG_AURORA }
+        val json = """
+            {"packageName":"com.aurora.store","suggestedVersionCode":76,"packages":[{"versionName":"4.8.6","versionCode":78},{"versionName":"4.8.5","versionCode":77},{"versionName":"4.8.4","versionCode":76}]}
+        """.trimIndent()
+
+        val stable = AppUpdateEngine.parseFdroidPackageJson(aurora.packageName, json, includePrereleases = false)
+        assertEquals(1, stable.size)
+        assertEquals(76L, stable.single().versionCode)
+        assertEquals("4.8.4", stable.single().tagName)
+        assertEquals("https://f-droid.org/repo/com.aurora.store_76.apk", stable.single().apkDownloadUrl)
+        assertFalse(stable.single().prerelease)
+
+        val beta = AppUpdateEngine.parseFdroidPackageJson(aurora.packageName, json, includePrereleases = true)
+        assertEquals(78L, beta.single().versionCode)
+        assertEquals("4.8.6", beta.single().tagName)
+        assertTrue(beta.single().prerelease)
+
+        assertTrue(AppUpdateEngine.evaluateApp(aurora, "4.8.3", 75L, stable).hasUpdate)
+        assertFalse(AppUpdateEngine.evaluateApp(aurora, "4.8.4", 76L, stable).hasUpdate)
+        assertTrue(AppUpdateEngine.evaluateApp(aurora, "4.8.4", 76L, beta).hasUpdate)
+
+        // Strict URL allowlist per source
+        assertTrue(AppUpdateEngine.isAllowedDownloadUrl("https://f-droid.org/repo/com.aurora.store_76.apk", UpdateSource.FDROID, "com.aurora.store"))
+        assertFalse(AppUpdateEngine.isAllowedDownloadUrl("https://f-droid.org/repo/com.aurora.store_76.apk", UpdateSource.GITHUB))
+        assertFalse(AppUpdateEngine.isAllowedDownloadUrl("https://f-droid.org.evil.com/repo/com.aurora.store_76.apk", UpdateSource.FDROID, "com.aurora.store"))
+        assertFalse(AppUpdateEngine.isAllowedDownloadUrl("https://f-droid.org/repo/other.pkg_76.apk", UpdateSource.FDROID, "com.aurora.store"))
+        assertFalse(AppUpdateEngine.isAllowedDownloadUrl("https://user@github.com/o/r/a.apk", UpdateSource.GITHUB))
+    }
+
+    @Test
+    fun manifestDeclaresQueriesForAllTrackedApps() {
+        val manifestFile = listOf(
+            java.io.File("src/main/AndroidManifest.xml"),
+            java.io.File("app/src/main/AndroidManifest.xml"),
+        ).first { it.isFile }
+        val xml = manifestFile.readText()
+        for (app in AppUpdateEngine.defaultTrackedApps) {
+            if (app.isSelf) continue
+            assertTrue(
+                "Missing <package android:name=\"${app.packageName}\" /> in AndroidManifest.xml <queries>",
+                xml.contains("android:name=\"${app.packageName}\""),
+            )
+        }
     }
 }
