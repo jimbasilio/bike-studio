@@ -75,6 +75,7 @@ class CatalogStoreTest {
             assertFalse("Reserved package in catalog: ${app.packageName}", CatalogStore.isReservedPackage(app.packageName))
             if (app.source != UpdateSource.AURORA_POINTER) {
                 assertTrue("Direct-install app ${app.id} must pin at least one signer", app.signerSha256.isNotEmpty())
+                assertTrue("Direct-install app ${app.id} must declare approxSizeMb > 0", app.approxSizeMb > 0)
             }
             for (conflictId in app.conflictsWith) {
                 assertTrue("Unknown conflictsWith '$conflictId' on ${app.id}", conflictId in ids)
@@ -249,11 +250,26 @@ class CatalogStoreTest {
     fun storageGuardEnforcesFloorPlusTwiceApkSize() {
         val mb = 1024L * 1024L
         // Small/unknown APK needs 500 + 150 = 650 MB
+        assertEquals(650L, ApkInstaller.requiredFreeMbForDownload(0L))
+        assertEquals(650L, ApkInstaller.requiredFreeMbForApprox(11))
         assertTrue(ApkInstaller.hasEnoughStorageForDownload(650 * mb, 0L))
         assertFalse(ApkInstaller.hasEnoughStorageForDownload(649 * mb, 0L))
-        // Large 161 MB APK (SmartSpin2k) needs 500 + 322 = 822 MB
+        // Large 154 MB APK (SmartSpin2k) needs 500 + 308 = 808 MB
+        assertEquals(808L, ApkInstaller.requiredFreeMbForApprox(154))
+        assertEquals(822L, ApkInstaller.requiredFreeMbForDownload(161 * mb))
         assertTrue(ApkInstaller.hasEnoughStorageForDownload(825 * mb, 161 * mb))
         assertFalse(ApkInstaller.hasEnoughStorageForDownload(800 * mb, 161 * mb))
+        assertEquals(108L, ApkInstaller.shortfallMbForApprox(700 * mb, 154))
+        assertEquals(0L, ApkInstaller.shortfallMbForApprox(808 * mb, 154))
+        assertEquals(22L, ApkInstaller.shortfallMbForDownload(800 * mb, 161 * mb))
+        assertEquals(
+            "Not enough free storage for SmartSpin2k (needs 808 MB free  ·  you have 700 MB). Remove an app or free up space, then try again.",
+            ApkInstaller.formatStorageShortfall("SmartSpin2k", 700 * mb, expectedSizeBytes = 154 * mb),
+        )
+        assertEquals(
+            "Not enough free storage for SmartSpin2k (needs ~808 MB free  ·  you have 700 MB). Remove an app or free up space, then try again.",
+            ApkInstaller.formatStorageShortfall("SmartSpin2k", 700 * mb, approxSizeMb = 154),
+        )
     }
 
     @Test
@@ -272,5 +288,57 @@ class CatalogStoreTest {
         assertFalse(AppUpdateEngine.isSignerMismatch(pinned, pinned))
         assertTrue(AppUpdateEngine.isSignerMismatch(setOf("deadbeef"), pinned))
         assertFalse(AppUpdateEngine.isSignerMismatch(emptySet(), pinned))
+    }
+
+    @Test
+    fun overlayCanPatchApproxSizeMbAndClampsBounds() {
+        val base = CatalogStore.parseBakedCatalog(readRepoCatalogJson())
+        val overlay = """
+        {
+          "schemaVersion": 1,
+          "revision": 2,
+          "apps": [
+            {"id": "smartspin2k", "approxSizeMb": 180},
+            {"id": "openride", "approxSizeMb": -50},
+            {"id": "grupetto", "approxSizeMb": 99999}
+          ]
+        }
+        """.trimIndent()
+        val merged = CatalogStore.mergeCatalogOverlay(base, overlay)
+        val byId = merged.apps.associateBy { it.id }
+        assertEquals(180, byId["smartspin2k"]!!.approxSizeMb)
+        assertEquals(0, byId["openride"]!!.approxSizeMb)
+        assertEquals(10_000, byId["grupetto"]!!.approxSizeMb)
+    }
+
+    @Test
+    fun uninstallGuardAllowsCommunityAppsAndBlocksSelfPelotonAndSystem() {
+        val self = CatalogStore.bikeStudioSelfApp.packageName
+        assertTrue(ApkInstaller.canOfferUninstall("org.smarttube.stable", self))
+        assertTrue(ApkInstaller.canOfferUninstall("com.smartspin2k.app", self))
+        assertFalse(ApkInstaller.canOfferUninstall("org.smarttube.stable", self, isSystemApp = true))
+        assertFalse(ApkInstaller.canOfferUninstall(self, self))
+        assertFalse(ApkInstaller.canOfferUninstall("com.peloton.activity", self))
+        assertFalse(ApkInstaller.canOfferUninstall("com.onepeloton.systempluginui", self))
+        assertFalse(ApkInstaller.canOfferUninstall("com.android.settings", self))
+        assertFalse(ApkInstaller.canOfferUninstall("", self))
+
+        // Tailored removal warnings protect rider history, Aurora Store, and paid apps
+        assertTrue(
+            GetAppsDialogController.removalWarningFor(AppCatalog.PKG_OPENRIDE, "OpenRide", isCatalogApp = true, paidApp = false)
+                .contains("ride history"),
+        )
+        assertTrue(
+            GetAppsDialogController.removalWarningFor(AppCatalog.PKG_AURORA, "Aurora Store", isCatalogApp = true, paidApp = false)
+                .contains("Netflix"),
+        )
+        assertTrue(
+            GetAppsDialogController.removalWarningFor(AppCatalog.PKG_QZ, "QZ", isCatalogApp = false, paidApp = true)
+                .contains("paid app"),
+        )
+        assertTrue(
+            GetAppsDialogController.removalWarningFor("org.smarttube.stable", "SmartTube", isCatalogApp = true, paidApp = false)
+                .contains("Get Apps"),
+        )
     }
 }

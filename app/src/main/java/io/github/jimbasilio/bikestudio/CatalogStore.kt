@@ -60,6 +60,7 @@ object CatalogStore {
         minSdk = 24,
         tier = CatalogTier.TRACK_ONLY,
         summary = "Your Peloton home screen and app updater",
+        approxSizeMb = 1,
     )
 
     fun isReservedPackage(packageName: String): Boolean {
@@ -199,6 +200,7 @@ object CatalogStore {
         val paused = obj.optBoolean("paused", false)
         val pausedVersions = parseStringList(obj.optJSONArray("pausedVersions")).toSet()
         val paidApp = obj.optBoolean("paidApp", false)
+        val approxSizeMb = obj.optInt("approxSizeMb", 0).coerceIn(0, 10_000)
 
         return TrackedApp(
             id = id,
@@ -221,6 +223,7 @@ object CatalogStore {
             pausedVersions = pausedVersions,
             minAppVersionCode = minAppVc,
             paidApp = paidApp,
+            approxSizeMb = approxSizeMb,
         )
     }
 
@@ -259,6 +262,11 @@ object CatalogStore {
             existing.conflictNote
         }
         val nextPaidApp = if (obj.has("paidApp")) obj.optBoolean("paidApp", existing.paidApp) else existing.paidApp
+        val nextApproxSizeMb = if (obj.has("approxSizeMb")) {
+            obj.optInt("approxSizeMb", existing.approxSizeMb).coerceIn(0, 10_000)
+        } else {
+            existing.approxSizeMb
+        }
         // Only union additional valid signers; never remove baked-in signers remotely.
         val addedSigners = parseSignerSet(obj.optJSONArray("signerSha256"))
         val mergedSigners = existing.signerSha256 + addedSigners
@@ -276,6 +284,7 @@ object CatalogStore {
             paused = nextPaused,
             pausedVersions = nextPausedVersions,
             paidApp = nextPaidApp,
+            approxSizeMb = nextApproxSizeMb,
         )
     }
 

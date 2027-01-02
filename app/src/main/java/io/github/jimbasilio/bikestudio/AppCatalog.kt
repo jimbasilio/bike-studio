@@ -36,6 +36,9 @@ data class InstalledApp(
     val accentColor: Int,
     val icon: Drawable? = null,
     val subtitle: String? = null,
+    val packageSizeBytes: Long = 0L,
+    val isSystemApp: Boolean = false,
+    val versionName: String? = null,
 ) {
     /** Stable Home tile identity. Android settings and updates still use [packageName]. */
     val launchKey = AppCatalog.launchKey(packageName, activityName)
@@ -469,6 +472,14 @@ object AppCatalog {
                     null
                 }
                 val subtitle = curated[pkg]?.subtitle ?: if (category == AppCategory.OTHER) null else category.title
+                val flags = ai.applicationInfo.flags
+                val isSystemApp = (flags and ApplicationInfo.FLAG_SYSTEM) != 0 ||
+                    (flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+                val versionName = try {
+                    pm.getPackageInfo(pkg, 0).versionName?.trim()?.takeIf { it.isNotEmpty() }
+                } catch (_: Exception) {
+                    null
+                }
                 byKey[key] = InstalledApp(
                     packageName = pkg,
                     activityName = activity,
@@ -477,6 +488,9 @@ object AppCatalog {
                     accentColor = accent,
                     icon = icon,
                     subtitle = subtitle,
+                    packageSizeBytes = AppUpdateEngine.installedPackageSizeBytes(ai.applicationInfo),
+                    isSystemApp = isSystemApp,
+                    versionName = versionName,
                 )
             }
         }

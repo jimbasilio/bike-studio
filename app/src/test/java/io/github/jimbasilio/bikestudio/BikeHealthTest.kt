@@ -52,6 +52,13 @@ class BikeHealthTest {
         // Hysteresis: stays LOW until recovering to >= 650 MB
         assertEquals(StorageLevel.LOW to true, BikeHealth.evaluateStorage(625, wasLow = true))
         assertEquals(StorageLevel.HEALTHY to false, BikeHealth.evaluateStorage(650, wasLow = true))
+
+        // Comma-formatted MB free space and GB total/used formatting
+        val sample = StorageStatus(freeMb = 1420, totalMb = 10445, level = StorageLevel.HEALTHY)
+        assertEquals("1,420 MB free", sample.formattedFree())
+        assertEquals("8.8 GB", sample.formattedUsedShort())
+        assertEquals("10.2 GB", sample.formattedTotalShort())
+        assertEquals("10.2 GB total", sample.formattedTotal())
     }
 
     @Test

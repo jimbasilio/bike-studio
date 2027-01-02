@@ -9,6 +9,8 @@
     <!-- Needed only for checking GitHub Releases and downloading user-approved APK updates. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Required on Android 9+ (API 28+) to open Android's uninstall confirmation dialog from Get Apps / Free Up Space. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <queries>

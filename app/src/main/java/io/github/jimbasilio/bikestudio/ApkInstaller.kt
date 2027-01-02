@@ -5,6 +5,7 @@ import android.app.ActivityOptions
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
@@ -494,14 +495,18 @@ class ApkInstaller(
     }
 
     private fun checkStorageBeforeDownload(dir: File, expectedSizeBytes: Long, displayName: String) {
-        val available = try {
+        val available = BikeHealth.availableDataBytes().takeIf { it >= 0L } ?: try {
             StatFs(dir.path).availableBytes
         } catch (_: Exception) {
             return
         }
         if (!hasEnoughStorageForDownload(available, expectedSizeBytes)) {
             throw IllegalStateException(
-                "Not enough free storage on the tablet to install $displayName. Free up space in Bike Status and try again.",
+                formatStorageShortfall(
+                    displayName = displayName,
+                    availableBytes = available,
+                    expectedSizeBytes = expectedSizeBytes,
+                ),
             )
         }
     }
@@ -856,12 +861,80 @@ class ApkInstaller(
             }
         }
 
-        private const val STORAGE_SAFETY_FLOOR_BYTES = 500L * 1024L * 1024L
-        private const val MIN_STAGING_HEADROOM_BYTES = 150L * 1024L * 1024L
+        const val STORAGE_SAFETY_FLOOR_MB = 500L
+        const val MIN_STAGING_HEADROOM_MB = 150L
+        private const val STORAGE_SAFETY_FLOOR_BYTES = STORAGE_SAFETY_FLOOR_MB * AppUpdateEngine.BYTES_PER_MB
+        private const val MIN_STAGING_HEADROOM_BYTES = MIN_STAGING_HEADROOM_MB * AppUpdateEngine.BYTES_PER_MB
 
-        fun hasEnoughStorageForDownload(availableBytes: Long, expectedSizeBytes: Long): Boolean {
+        fun requiredFreeBytesForDownload(expectedSizeBytes: Long): Long {
             val staging = maxOf(expectedSizeBytes.coerceAtLeast(0L) * 2L, MIN_STAGING_HEADROOM_BYTES)
-            return availableBytes >= STORAGE_SAFETY_FLOOR_BYTES + staging
+            return STORAGE_SAFETY_FLOOR_BYTES + staging
+        }
+
+        fun requiredFreeBytesForApprox(approxSizeMb: Int): Long =
+            requiredFreeBytesForDownload(approxSizeMb.toLong().coerceAtLeast(0L) * AppUpdateEngine.BYTES_PER_MB)
+
+        fun requiredFreeMbForDownload(expectedSizeBytes: Long): Long {
+            val bytes = requiredFreeBytesForDownload(expectedSizeBytes)
+            val mb = AppUpdateEngine.BYTES_PER_MB
+            return (bytes + (mb - 1L)) / mb
+        }
+
+        fun requiredFreeMbForApprox(approxSizeMb: Int): Long =
+            STORAGE_SAFETY_FLOOR_MB + maxOf(approxSizeMb.toLong().coerceAtLeast(0L) * 2L, MIN_STAGING_HEADROOM_MB)
+
+        fun hasEnoughStorageForDownload(availableBytes: Long, expectedSizeBytes: Long): Boolean =
+            availableBytes >= requiredFreeBytesForDownload(expectedSizeBytes)
+
+        /** Returns how many additional MB must be freed to satisfy the storage guard, or 0 if enough space is free. */
+        fun shortfallMbForDownload(availableBytes: Long, expectedSizeBytes: Long): Long {
+            val deficit = requiredFreeBytesForDownload(expectedSizeBytes) - availableBytes.coerceAtLeast(0L)
+            if (deficit <= 0L) return 0L
+            val mb = AppUpdateEngine.BYTES_PER_MB
+            return ((deficit + (mb - 1L)) / mb).coerceAtLeast(1L)
+        }
+
+        fun shortfallMbForApprox(availableBytes: Long, approxSizeMb: Int): Long =
+            shortfallMbForDownload(
+                availableBytes = availableBytes,
+                expectedSizeBytes = approxSizeMb.toLong().coerceAtLeast(0L) * AppUpdateEngine.BYTES_PER_MB,
+            )
+
+        /** Only allow system uninstall prompts for non-system, non-reserved, non-self apps. */
+        fun canOfferUninstall(
+            packageName: String,
+            selfPackage: String,
+            isSystemApp: Boolean = false,
+            appInfo: ApplicationInfo? = null,
+        ): Boolean {
+            val pkg = packageName.trim()
+            if (pkg.isEmpty() || pkg == selfPackage || isSystemApp) return false
+            if (appInfo != null) {
+                val flags = appInfo.flags
+                if ((flags and ApplicationInfo.FLAG_SYSTEM) != 0 ||
+                    (flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+                ) {
+                    return false
+                }
+            }
+            return !CatalogStore.isReservedPackage(pkg)
+        }
+
+        fun formatStorageShortfall(
+            displayName: String,
+            availableBytes: Long,
+            expectedSizeBytes: Long = 0L,
+            approxSizeMb: Int = 0,
+        ): String {
+            val useApprox = expectedSizeBytes <= 0L && approxSizeMb > 0
+            val neededMb = if (useApprox) {
+                requiredFreeMbForApprox(approxSizeMb)
+            } else {
+                requiredFreeMbForDownload(expectedSizeBytes)
+            }
+            val availMb = availableBytes.coerceAtLeast(0L) / AppUpdateEngine.BYTES_PER_MB
+            val prefix = if (useApprox) "~" else ""
+            return "Not enough free storage for $displayName (needs $prefix${BikeHealth.formatMb(neededMb)} free  ·  you have ${BikeHealth.formatMb(availMb)}). Remove an app or free up space, then try again."
         }
 
         fun readInstalledSigningDigests(pm: PackageManager, pkg: String): Set<String> {

@@ -64,21 +64,25 @@ data class StorageStatus(
     val freeMb: Long,
     val totalMb: Long,
     val level: StorageLevel,
+    val availableBytes: Long = freeMb.coerceAtLeast(0L) * AppUpdateEngine.BYTES_PER_MB,
 ) {
+    val usedMb: Long
+        get() = (totalMb - freeMb).coerceAtLeast(0L)
+
     val usedPercent: Int
         get() = if (totalMb > 0L) {
-            (((totalMb - freeMb).coerceAtLeast(0L) * 100L) / totalMb).toInt().coerceIn(0, 100)
+            ((usedMb * 100L) / totalMb).toInt().coerceIn(0, 100)
         } else {
             0
         }
 
-    fun formattedFree(): String = "$freeMb MB free"
+    fun formattedFree(): String = "${BikeHealth.formatMb(freeMb)} free"
 
-    fun formattedTotal(): String = if (totalMb >= 1024L) {
-        String.format(Locale.US, "%.1f GB total", totalMb / 1024.0)
-    } else {
-        "$totalMb MB total"
-    }
+    fun formattedUsedShort(): String = BikeHealth.formatCompactMb(usedMb)
+
+    fun formattedTotalShort(): String = BikeHealth.formatCompactMb(totalMb)
+
+    fun formattedTotal(): String = "${formattedTotalShort()} total"
 }
 
 enum class GuardState(val badge: String, val headline: String, val detail: String, val accent: Int) {
@@ -162,6 +166,17 @@ object BikeHealth {
     const val STORAGE_CRITICAL_MB = 500L
     const val STORAGE_LOW_MB = 600L
     const val STORAGE_RECOVERY_MB = 650L
+
+    fun formatMb(mb: Long): String = String.format(Locale.US, "%,d MB", mb.coerceAtLeast(0L))
+
+    fun formatCompactMb(mb: Long): String {
+        val safe = mb.coerceAtLeast(0L)
+        return if (safe >= 1024L) {
+            String.format(Locale.US, "%.1f GB", safe / 1024.0)
+        } else {
+            formatMb(safe)
+        }
+    }
 
     /**
      * Pure read-only Setup Check. Never mutates apps or settings; separates diagnosis
@@ -327,16 +342,23 @@ object BikeHealth {
         }
     }
 
+    fun availableDataBytes(): Long = try {
+        StatFs(Environment.getDataDirectory().path).availableBytes
+    } catch (_: Exception) {
+        -1L
+    }
+
     fun inspectStorage(prefs: StudioPreferences? = null): StorageStatus {
         return try {
             val stat = StatFs(Environment.getDataDirectory().path)
-            val freeMb = stat.availableBytes / (1024L * 1024L)
-            val totalMb = stat.totalBytes / (1024L * 1024L)
+            val availBytes = stat.availableBytes.coerceAtLeast(0L)
+            val freeMb = availBytes / AppUpdateEngine.BYTES_PER_MB
+            val totalMb = stat.totalBytes / AppUpdateEngine.BYTES_PER_MB
             val (level, latched) = evaluateStorage(freeMb, prefs?.lowStorageLatched ?: false)
             prefs?.lowStorageLatched = latched
-            StorageStatus(freeMb = freeMb, totalMb = totalMb, level = level)
+            StorageStatus(freeMb = freeMb, totalMb = totalMb, level = level, availableBytes = availBytes)
         } catch (_: Exception) {
-            StorageStatus(freeMb = 0L, totalMb = 0L, level = StorageLevel.HEALTHY)
+            StorageStatus(freeMb = 0L, totalMb = 0L, level = StorageLevel.HEALTHY, availableBytes = 0L)
         }
     }
 

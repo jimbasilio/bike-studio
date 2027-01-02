@@ -1,12 +1,14 @@
 package io.github.jimbasilio.bikestudio
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
+import java.io.File
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URI
@@ -46,6 +48,7 @@ data class TrackedApp(
     val pausedVersions: Set<String> = emptySet(),
     val minAppVersionCode: Long = 0L,
     val paidApp: Boolean = false,
+    val approxSizeMb: Int = 0,
 ) {
     fun isSupportedOn(apiLevel: Int): Boolean = apiLevel >= minSdk
 
@@ -84,6 +87,7 @@ data class AppUpdateStatus(
     val isInstalled: Boolean = true,
     val isUnsupported: Boolean = false,
     val managedElsewhere: Boolean = false,
+    val installedSizeBytes: Long = 0L,
 ) {
     val hasUpdate: Boolean
         get() = !isUnsupported &&
@@ -107,6 +111,8 @@ data class AppUpdateStatus(
 
 object AppUpdateEngine {
     const val AUTO_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L
+    /** Binary MiB (1024 * 1024), matching BikeHealth and download progress formatting across the app. */
+    const val BYTES_PER_MB = 1024L * 1024L
     private const val USER_AGENT = "BikeStudio-Updater"
 
     val defaultTrackedApps: List<TrackedApp> = listOf(
@@ -119,6 +125,7 @@ object AppUpdateEngine {
             minSdk = 29,
             tier = CatalogTier.ESSENTIALS,
             summary = "Free guided classes, live numbers and ride history",
+            approxSizeMb = 98,
             signerSha256 = setOf("4d33b06722ac36b244d17a35eecc341d008f376e2bc4e4662812c409a1bcdd83"),
         ),
         TrackedApp(
@@ -130,6 +137,7 @@ object AppUpdateEngine {
             minSdk = 21,
             tier = CatalogTier.TRAINER,
             summary = "Turns your bike into a smart trainer for Zwift, Rouvy, watches and floating numbers",
+            approxSizeMb = 3,
             conflictsWith = listOf("qz"),
             conflictNote = "Only run one trainer bridge at a time so Zwift and watches don't see two bikes.",
             signerSha256 = setOf("61ae87b671ea3f4d8095440d4c826da6dc938e7a90bc8114bea9bb945b53a2bb"),
@@ -144,6 +152,7 @@ object AppUpdateEngine {
             onlyIfInstalled = true,
             tier = CatalogTier.TRAINER,
             summary = "Control and ERG workouts for SmartSpin2k motorized resistance hardware",
+            approxSizeMb = 154,
             signerSha256 = setOf("61ae87b671ea3f4d8095440d4c826da6dc938e7a90bc8114bea9bb945b53a2bb"),
         ),
         TrackedApp(
@@ -156,6 +165,7 @@ object AppUpdateEngine {
             onlyIfInstalled = true,
             tier = CatalogTier.TRACK_ONLY,
             summary = "Shared bike sensor service (only needed if Bike Status asks for it)",
+            approxSizeMb = 1,
             signerSha256 = setOf("57ca10e5b2d201506c07e59d0374d9c5000d0957dd148ab0cfc5a211c2dcc0bd"),
         ),
         CatalogStore.bikeStudioSelfApp,
@@ -170,6 +180,7 @@ object AppUpdateEngine {
             group = UpdateGroup.OTHER,
             tier = CatalogTier.ESSENTIALS,
             summary = "YouTube built for big screens, without Google Play",
+            approxSizeMb = 26,
             disclaimer = "SmartTube is an unofficial third-party YouTube app. YouTube changes can occasionally require an update, and using it may conflict with YouTube's Terms of Service.",
             signerSha256 = setOf("109735aa24fe85e2e1623ebb3b1ecc4bf4263f4c6374e4411d646bfa2eda482a"),
         ),
@@ -184,6 +195,7 @@ object AppUpdateEngine {
             group = UpdateGroup.OTHER,
             tier = CatalogTier.ESSENTIALS,
             summary = "YouTube Music on this bike, with or without signing in",
+            approxSizeMb = 17,
             disclaimer = "Metrolist is an unofficial third-party YouTube Music app. YouTube changes can occasionally require an update, and using it may conflict with YouTube's Terms of Service.",
             signerSha256 = setOf("e32c4f2efd7ee9548faee22e45a60425f7728a55a610fd5e8ab9364f74b7bcc9"),
         ),
@@ -198,6 +210,7 @@ object AppUpdateEngine {
             group = UpdateGroup.OTHER,
             tier = CatalogTier.TRAINER,
             summary = "Stream Zwift, Rouvy or your PC onto this screen",
+            approxSizeMb = 11,
             signerSha256 = setOf("d6ce3a4df15060fe488fe52441a549dee4ba199b36e2cb1ed9085cca8bfa1aca"),
         ),
         TrackedApp(
@@ -211,6 +224,7 @@ object AppUpdateEngine {
             group = UpdateGroup.OTHER,
             tier = CatalogTier.TRACK_ONLY,
             summary = "On-bike app updater",
+            approxSizeMb = 33,
             signerSha256 = setOf("b353601f6a1d5fd6603ae2f50be80cf301367b86b6ab8b1f66243da96cd57362"),
         ),
         TrackedApp(
@@ -224,6 +238,7 @@ object AppUpdateEngine {
             group = UpdateGroup.OTHER,
             tier = CatalogTier.TRACK_ONLY,
             summary = "On-bike app updater",
+            approxSizeMb = 33,
             signerSha256 = setOf("b353601f6a1d5fd6603ae2f50be80cf301367b86b6ab8b1f66243da96cd57362"),
         ),
         TrackedApp(
@@ -237,6 +252,7 @@ object AppUpdateEngine {
             group = UpdateGroup.OTHER,
             tier = CatalogTier.TRACK_ONLY,
             summary = "Open-source app store",
+            approxSizeMb = 6,
             signerSha256 = setOf("ed8859c55af311162658b94af982b9f091dcd27628d4de3486d1217ebf3c9935"),
         ),
         TrackedApp(
@@ -251,6 +267,7 @@ object AppUpdateEngine {
             group = UpdateGroup.OTHER,
             tier = CatalogTier.ESSENTIALS,
             summary = "Get Netflix, Spotify, Prime Video, Disney+, Plex and QZ",
+            approxSizeMb = 9,
             signerSha256 = setOf("5c83c7672b929955dc0a1db89a5e6ae4389e2eae7ec939956041694e5815f532"),
         ),
     )
@@ -673,6 +690,7 @@ object AppUpdateEngine {
         releases: List<ReleaseInfo>,
         isInstalled: Boolean = true,
         managedElsewhere: Boolean = false,
+        installedSizeBytes: Long = 0L,
     ): AppUpdateStatus {
         val installable = if (app.paused) {
             emptyList()
@@ -719,6 +737,7 @@ object AppUpdateEngine {
             newerReleases = newer,
             isInstalled = isInstalled,
             managedElsewhere = managedElsewhere,
+            installedSizeBytes = installedSizeBytes,
         )
     }
 
@@ -790,6 +809,78 @@ object AppUpdateEngine {
     }
 
     /**
+     * Formats a package size in plain ASCII (Roboto-safe across Peloton tablets).
+     * Prefers exact [bytes] when known (> 0); otherwise falls back to catalog [approxSizeMb]
+     * prefixed with `~`. Rounds before selecting MB vs GB so 1023.6 MiB renders as `1.0 GB`.
+     */
+    fun formatPackageSize(bytes: Long, approxSizeMb: Int = 0): String? = when {
+        bytes > 0L -> formatSizeBytes(bytes, approximate = false)
+        approxSizeMb > 0 -> formatSizeBytes(approxSizeMb.toLong() * BYTES_PER_MB, approximate = true)
+        else -> null
+    }
+
+    internal fun formatSizeBytes(bytes: Long, approximate: Boolean = false): String? {
+        if (bytes <= 0L) return null
+        if (!approximate && bytes < BYTES_PER_MB) return "< 1 MB"
+        val roundedMb = ((bytes + (BYTES_PER_MB / 2L)) / BYTES_PER_MB).coerceAtLeast(1L)
+        val formatted = if (roundedMb >= 1024L) {
+            String.format(Locale.US, "%.1f GB", roundedMb / 1024.0)
+        } else {
+            BikeHealth.formatMb(roundedMb)
+        }
+        return if (approximate) "~$formatted" else formatted
+    }
+
+    /**
+     * Formats the combined download size for all pending updates in [statuses].
+     * Appends `+` if any update has no known size; otherwise prefixes with `~` if any update uses
+     * a catalog estimate.
+     */
+    fun formatBatchDownloadSize(statuses: List<AppUpdateStatus>): String? {
+        var totalBytes = 0L
+        var anyApprox = false
+        var anyUnknown = false
+        for (status in statuses) {
+            if (!status.hasUpdate) continue
+            val exact = status.latestRelease?.apkSizeBytes ?: 0L
+            when {
+                exact > 0L -> totalBytes += exact
+                status.app.approxSizeMb > 0 -> {
+                    totalBytes += status.app.approxSizeMb.toLong() * BYTES_PER_MB
+                    anyApprox = true
+                }
+                else -> anyUnknown = true
+            }
+        }
+        if (totalBytes <= 0L) return null
+        if (anyUnknown) {
+            val base = formatSizeBytes(totalBytes, approximate = false) ?: return null
+            return "$base+"
+        }
+        return formatSizeBytes(totalBytes, approximate = anyApprox)
+    }
+
+    /**
+     * Reads the installed package's base and split package file sizes with zero extra permissions.
+     * Returns 0 if unavailable or unreadable.
+     */
+    internal fun installedPackageSizeBytes(appInfo: ApplicationInfo?): Long {
+        if (appInfo == null) return 0L
+        var total = 0L
+        fun addPath(path: String?) {
+            if (path.isNullOrBlank()) return
+            try {
+                val len = File(path).length()
+                if (len > 0L) total += len
+            } catch (_: Exception) {
+            }
+        }
+        addPath(appInfo.sourceDir)
+        appInfo.splitSourceDirs?.forEach { addPath(it) }
+        return total
+    }
+
+    /**
      * Checks installed tracked apps against official releases (blocking — call off UI thread).
      * Updates is maintenance-only: uninstalled apps are skipped here (except AfferFree when
      * Bike Status flags a legacy sensor-sharing gap) and live in Get Apps instead.
@@ -843,6 +934,7 @@ object AppUpdateEngine {
             val installedVersion = pkgInfo?.versionName?.trim().orEmpty().ifEmpty { if (isInstalled) "0.0.0" else "" }
             val installedCode = versionCodeOf(pkgInfo)
             val installedAbi = installedAbiOf(pkgInfo)
+            val installedSizeBytes = installedPackageSizeBytes(pkgInfo?.applicationInfo)
             val managedElsewhere = isInstalled && isManagedElsewhere(pm, app)
             if (managedElsewhere) {
                 results.add(
@@ -854,6 +946,7 @@ object AppUpdateEngine {
                         newerReleases = emptyList(),
                         isInstalled = true,
                         managedElsewhere = true,
+                        installedSizeBytes = installedSizeBytes,
                     ),
                 )
                 continue
@@ -865,7 +958,16 @@ object AppUpdateEngine {
                 val cached = prefs.cachedReleasesJson(app.repo)
                 if (cached != null) {
                     val releases = parseAppFeed(app, cached, includePrereleases, supportedAbis, installedAbi)
-                    results.add(evaluateApp(app, installedVersion, installedCode, releases, isInstalled).copy(error = fetch.error))
+                    results.add(
+                        evaluateApp(
+                            app = app,
+                            installedVersion = installedVersion,
+                            installedVersionCode = installedCode,
+                            releases = releases,
+                            isInstalled = isInstalled,
+                            installedSizeBytes = installedSizeBytes,
+                        ).copy(error = fetch.error),
+                    )
                 } else {
                     results.add(
                         AppUpdateStatus(
@@ -876,6 +978,7 @@ object AppUpdateEngine {
                             newerReleases = emptyList(),
                             error = fetch.error,
                             isInstalled = isInstalled,
+                            installedSizeBytes = installedSizeBytes,
                         ),
                     )
                 }
@@ -893,11 +996,21 @@ object AppUpdateEngine {
                             newerReleases = emptyList(),
                             error = "Could not read release list",
                             isInstalled = isInstalled,
+                            installedSizeBytes = installedSizeBytes,
                         ),
                     )
                     continue
                 }
-                results.add(evaluateApp(app, installedVersion, installedCode, releases, isInstalled))
+                results.add(
+                    evaluateApp(
+                        app = app,
+                        installedVersion = installedVersion,
+                        installedVersionCode = installedCode,
+                        releases = releases,
+                        isInstalled = isInstalled,
+                        installedSizeBytes = installedSizeBytes,
+                    ),
+                )
             }
         }
 
@@ -949,6 +1062,7 @@ object AppUpdateEngine {
             val installedVersion = pkgInfo?.versionName?.trim().orEmpty().ifEmpty { if (isInstalled) "0.0.0" else "" }
             val installedCode = versionCodeOf(pkgInfo)
             val installedAbi = installedAbiOf(pkgInfo)
+            val installedSizeBytes = installedPackageSizeBytes(pkgInfo?.applicationInfo)
             val managedElsewhere = isInstalled && isManagedElsewhere(pm, app)
             if (managedElsewhere) {
                 results.add(
@@ -960,6 +1074,7 @@ object AppUpdateEngine {
                         newerReleases = emptyList(),
                         isInstalled = true,
                         managedElsewhere = true,
+                        installedSizeBytes = installedSizeBytes,
                     ),
                 )
                 continue
@@ -970,7 +1085,16 @@ object AppUpdateEngine {
             } else {
                 emptyList()
             }
-            results.add(evaluateApp(app, installedVersion, installedCode, releases, isInstalled))
+            results.add(
+                evaluateApp(
+                    app = app,
+                    installedVersion = installedVersion,
+                    installedVersionCode = installedCode,
+                    releases = releases,
+                    isInstalled = isInstalled,
+                    installedSizeBytes = installedSizeBytes,
+                ),
+            )
         }
         return sortStatuses(results)
     }

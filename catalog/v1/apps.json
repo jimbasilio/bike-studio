@@ -13,6 +13,7 @@
       "group": "OTHER",
       "tier": "ESSENTIALS",
       "summary": "Get Netflix, Spotify, Prime Video, Disney+, Plex and QZ",
+      "approxSizeMb": 9,
       "signerSha256": [
         "5c83c7672b929955dc0a1db89a5e6ae4389e2eae7ec939956041694e5815f532"
       ]
@@ -28,6 +29,7 @@
       "group": "RIDE",
       "tier": "ESSENTIALS",
       "summary": "Free guided classes, live numbers and ride history",
+      "approxSizeMb": 98,
       "signerSha256": [
         "4d33b06722ac36b244d17a35eecc341d008f376e2bc4e4662812c409a1bcdd83"
       ]
@@ -43,6 +45,7 @@
       "group": "OTHER",
       "tier": "ESSENTIALS",
       "summary": "YouTube built for big screens, without Google Play",
+      "approxSizeMb": 26,
       "disclaimer": "SmartTube is an unofficial third-party YouTube app. YouTube changes can occasionally require an update, and using it may conflict with YouTube's Terms of Service.",
       "signerSha256": [
         "109735aa24fe85e2e1623ebb3b1ecc4bf4263f4c6374e4411d646bfa2eda482a"
@@ -59,6 +62,7 @@
       "group": "OTHER",
       "tier": "ESSENTIALS",
       "summary": "YouTube Music on this bike, with or without signing in",
+      "approxSizeMb": 17,
       "disclaimer": "Metrolist is an unofficial third-party YouTube Music app. YouTube changes can occasionally require an update, and using it may conflict with YouTube's Terms of Service.",
       "signerSha256": [
         "e32c4f2efd7ee9548faee22e45a60425f7728a55a610fd5e8ab9364f74b7bcc9"
@@ -75,6 +79,7 @@
       "group": "RIDE",
       "tier": "TRAINER",
       "summary": "Turns your bike into a smart trainer for Zwift, Rouvy, watches and floating numbers",
+      "approxSizeMb": 3,
       "conflictsWith": [
         "qz"
       ],
@@ -94,6 +99,7 @@
       "group": "OTHER",
       "tier": "TRAINER",
       "summary": "Stream Zwift, Rouvy or your PC onto this screen",
+      "approxSizeMb": 11,
       "signerSha256": [
         "d6ce3a4df15060fe488fe52441a549dee4ba199b36e2cb1ed9085cca8bfa1aca"
       ]
@@ -109,6 +115,7 @@
       "group": "RIDE",
       "tier": "TRAINER",
       "summary": "Control and ERG workouts for SmartSpin2k motorized resistance hardware",
+      "approxSizeMb": 154,
       "signerSha256": [
         "61ae87b671ea3f4d8095440d4c826da6dc938e7a90bc8114bea9bb945b53a2bb"
       ]
@@ -139,6 +146,7 @@
       "group": "RIDE",
       "tier": "TRACK_ONLY",
       "summary": "Shared bike sensor service (only needed if Bike Status asks for it)",
+      "approxSizeMb": 1,
       "signerSha256": [
         "57ca10e5b2d201506c07e59d0374d9c5000d0957dd148ab0cfc5a211c2dcc0bd"
       ]
@@ -154,6 +162,7 @@
       "group": "OTHER",
       "tier": "TRACK_ONLY",
       "summary": "On-bike app updater",
+      "approxSizeMb": 33,
       "signerSha256": [
         "b353601f6a1d5fd6603ae2f50be80cf301367b86b6ab8b1f66243da96cd57362"
       ]
@@ -169,6 +178,7 @@
       "group": "OTHER",
       "tier": "TRACK_ONLY",
       "summary": "On-bike app updater",
+      "approxSizeMb": 33,
       "signerSha256": [
         "b353601f6a1d5fd6603ae2f50be80cf301367b86b6ab8b1f66243da96cd57362"
       ]
@@ -184,6 +194,7 @@
       "group": "OTHER",
       "tier": "TRACK_ONLY",
       "summary": "Open-source app store",
+      "approxSizeMb": 6,
       "signerSha256": [
         "ed8859c55af311162658b94af982b9f091dcd27628d4de3486d1217ebf3c9935"
       ]

@@ -1497,17 +1497,36 @@ class StudioActivity : Activity() {
             onOpenSystemSettings = {
                 openIntent(Intent(Settings.ACTION_SETTINGS), "Android Settings")
             },
-            onOpenStorageSettings = {
-                try {
-                    startActivity(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS))
-                } catch (_: Exception) {
-                    openIntent(Intent(Settings.ACTION_SETTINGS), "Storage Settings")
-                }
-            },
+            onOpenStorageSettings = { openStorageSettings() },
             onOpenAfferFreeInfo = { openAppInfo(AppCatalog.PKG_AFFERFREE, "AfferFree") },
             onOpenUpdates = { openUpdatesDialog() },
             onOpenGetApps = { handleGetApps() },
         )
+    }
+
+    private fun openStorageSettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS))
+        } catch (_: Exception) {
+            openIntent(Intent(Settings.ACTION_SETTINGS), "Storage Settings")
+        }
+    }
+
+    private fun requestUninstallApp(app: InstalledApp) {
+        val pkg = app.packageName.trim()
+        val appInfo = try {
+            packageManager.getApplicationInfo(pkg, 0)
+        } catch (_: Exception) {
+            null
+        }
+        if (!ApkInstaller.canOfferUninstall(pkg, packageName, isSystemApp = app.isSystemApp, appInfo = appInfo)) return
+        try {
+            startActivity(
+                Intent(Intent.ACTION_DELETE, Uri.fromParts("package", pkg, null)),
+            )
+        } catch (_: Exception) {
+            openAppInfo(pkg, app.label)
+        }
     }
 
     @SuppressLint("UnspecifiedRegisterReceiverFlag") // API 33+ passes RECEIVER_NOT_EXPORTED; else branch is API < 33 only
@@ -1601,6 +1620,9 @@ class StudioActivity : Activity() {
             onGetApps = {
                 handleGetApps()
             },
+            onFreeUpSpace = {
+                handleGetApps(openFreeUpSpace = true)
+            },
             onDismissProgress = {
                 if (apkInstaller.clearTerminalState()) {
                     renderUpdatesUi()
@@ -1668,6 +1690,7 @@ class StudioActivity : Activity() {
             canInstall = apkInstaller.canRequestPackageInstalls(),
             pendingAuroraLabel = pendingAuroraTarget?.second,
             pendingAuroraPaid = pendingAuroraPaid,
+            storage = BikeHealth.inspectStorage(prefs),
         )
     }
 
@@ -1675,6 +1698,7 @@ class StudioActivity : Activity() {
         pendingTarget: Pair<String, String>? = null,
         forMusic: Boolean = false,
         paidApp: Boolean = false,
+        openFreeUpSpace: Boolean = false,
     ) {
         getAppsDialog?.dialog?.dismiss()
         getAppsLookupError = null
@@ -1703,6 +1727,9 @@ class StudioActivity : Activity() {
                     launchPackage(app.packageName, app.activityName, app.label)
                 }
             },
+            onRemoveApp = { app ->
+                requestUninstallApp(app)
+            },
             onOpenInAurora = { pkg, label, isPaid ->
                 openPackageInAurora(pkg, label, forMusic = false, paidApp = isPaid)
             },
@@ -1714,6 +1741,9 @@ class StudioActivity : Activity() {
             },
             onOpenUpdates = {
                 openUpdatesDialog()
+            },
+            onOpenStorageSettings = {
+                openStorageSettings()
             },
             onDismissProgress = {
                 getAppsLookupError = null
@@ -1730,6 +1760,9 @@ class StudioActivity : Activity() {
             },
         )
         renderGetAppsUi()
+        if (openFreeUpSpace) {
+            getAppsDialog?.openFreeUpSpaceSheet()
+        }
     }
 
     private fun installCatalogApp(app: TrackedApp) {
