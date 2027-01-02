@@ -184,6 +184,12 @@ Wait for an explicit **Yes** before proceeding.
 
 Install each approved APK with `adb [-s <serial>] install -r downloads/<apk>`, after checking its SHA-256 (Guardrails). For Bike Studio on a Mac: `cd downloads && shasum -a 256 -c bike-studio-<version>.apk.sha256 && cd ..`. Recheck free space after every install.
 
+### If they chose PC streaming (Moonlight + Grupetto): finish pairing before calling it ready
+Installing Moonlight on the bike alone won't stream until the PC has host software paired with it:
+1. **Host on the PC:** Have the rider install and start **Sunshine** (`https://github.com/LizardByte/Sunshine/releases`) on their Windows/Mac/Linux PC, on the same home Wi-Fi/LAN as the bike.
+2. **Pair Moonlight:** Open **Moonlight** on the bike, tap their PC (or tap **+** to type the PC's local IP if it isn't discovered automatically), and read the 4-digit PIN Moonlight displays. Have them enter that PIN in Sunshine's web UI on the PC (`https://localhost:47990`).
+3. **Verify:** Launch a quick test stream to confirm video appears on the bike screen, and confirm **Grupetto** is broadcasting power/cadence before calling the setup ready to ride.
+
 ### If Aurora Store was installed: finish it with the rider
 Aurora Store is only the shop. Don't leave the rider alone with it: stay with them, one step per message, until the apps they named in Q2 and Q3 are installed and signed in. Wait for them to say each step is done.
 
@@ -300,9 +306,9 @@ Lead with a concise **Your First Ride** sequence tailored to what you actually i
 
 ### Everyday tips (only include what applies)
 - **Music:** Tap the **Music** pill on Home, pick a music app, start a song, then press **Home**. With no music app yet, it asks **What do you use for music?** and helps them set one up. If music controls weren't turned on during setup, Bike Studio asks **Turn on music controls?** the first time: tap **Open settings**, then turn on Bike Studio and OpenRide in the same list and tap **Allow** for each. The song then carries over to OpenRide's player, where they can pause or skip it. **⋯** (or press and hold Music) reopens setup, and tapping the song shows **Change app**.
-- **If Aurora Store / Obtainium / Droid-ify was installed:** Point out that **`+ Get Apps`** (in **All Apps**) and **`More Apps ↗`** (in **Updates**) open it in one tap with no computer needed later. The first time they open Aurora Store this way, Bike Studio shows short steps.
+- **Adding new apps later (`+ Get Apps` / `More Apps ↗`):** Point out that **`+ Get Apps`** (in **All Apps**) and **`More Apps ↗`** (in **Updates**) open Bike Studio's curated **Get Apps** sheet right on the bike — where they can open or one-tap install **Aurora Store** (for Netflix, Spotify, Prime Video, or paid apps like QZ), **OpenRide**, **SmartTube**, **Metrolist**, **Grupetto**, **Moonlight**, or **SmartSpin2k** with no computer needed.
 - **Customize** lets riders change cards, show 3 or 5 favorites and try different looks. Home starts with **Northern lights**, **Glass** tiles and the **Flywheel** on. **Reset to defaults** previews those settings and the default cards. **Save** keeps the changes for everyone on the bike. **Cancel** or Back discards them. **All Apps** stays at the bottom right.
-- **Updates** keeps the core ride apps up to date on the bike (**OpenRide**, **Grupetto**, **Bike Studio**, plus **AfferFree** if needed or already installed).
+- **Updates** keeps installed tracked apps up to date on the bike (**Bike Studio**, **OpenRide**, **Grupetto**, **SmartSpin2k**, **SmartTube**, **Metrolist**, **Moonlight**, **Aurora Store**, plus **AfferFree** if needed or already installed).
 - **Restore Peloton Home anytime:** Remind them they can switch back anytime via **Bike Status → Restore Original Peloton Home (2 Steps)** (or `./scripts/bikestudio-ctl restore`), that restoring keeps their installed apps and accounts (so sign out or factory reset before selling the bike), and that they should always restore Peloton's Home **before** uninstalling Bike Studio.
 
 ---

@@ -121,6 +121,7 @@
       "minSdk": 24,
       "group": "RIDE",
       "tier": "TRAINER",
+      "paidApp": true,
       "summary": "Universal bike bridge for Zwift, Strava and auto-resistance (paid app in Aurora Store)",
       "conflictsWith": [
         "grupetto"

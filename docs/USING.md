@@ -50,7 +50,7 @@ You only need one. Pick the app for the music service you already use:
 
 Pandora and SiriusXM are also in Aurora Store. Whichever you pick, [start it from Home](#start-music-from-home) so it carries over to OpenRide.
 
-**To set it up on the bike,** tap **Music** at the top of Home. Bike Studio asks **What do you use for music?** and shows each next step until your song is playing. Spotify and Apple Music come from Aurora Store, which takes a computer once to install. If you already have a music app, tap the song or press and hold **Music**, then **Change app → Set up another music app**.
+**To set it up on the bike,** tap **Music** at the top of Home. Bike Studio asks **What do you use for music?** and shows each next step until your song is playing. Spotify and Apple Music come from Aurora Store, which Bike Studio can install right on the bike through **Get Apps** (no computer needed). If you already have a music app, tap the song or press and hold **Music**, then **Change app → Set up another music app**.
 
 #### Get Metrolist for YouTube Music
 

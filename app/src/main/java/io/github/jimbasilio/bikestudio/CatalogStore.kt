@@ -198,6 +198,7 @@ object CatalogStore {
         val signers = parseSignerSet(obj.optJSONArray("signerSha256"))
         val paused = obj.optBoolean("paused", false)
         val pausedVersions = parseStringList(obj.optJSONArray("pausedVersions")).toSet()
+        val paidApp = obj.optBoolean("paidApp", false)
 
         return TrackedApp(
             id = id,
@@ -219,6 +220,7 @@ object CatalogStore {
             paused = paused,
             pausedVersions = pausedVersions,
             minAppVersionCode = minAppVc,
+            paidApp = paidApp,
         )
     }
 
@@ -256,6 +258,7 @@ object CatalogStore {
         } else {
             existing.conflictNote
         }
+        val nextPaidApp = if (obj.has("paidApp")) obj.optBoolean("paidApp", existing.paidApp) else existing.paidApp
         // Only union additional valid signers; never remove baked-in signers remotely.
         val addedSigners = parseSignerSet(obj.optJSONArray("signerSha256"))
         val mergedSigners = existing.signerSha256 + addedSigners
@@ -272,6 +275,7 @@ object CatalogStore {
             signerSha256 = mergedSigners,
             paused = nextPaused,
             pausedVersions = nextPausedVersions,
+            paidApp = nextPaidApp,
         )
     }
 
@@ -347,6 +351,26 @@ object CatalogStore {
     }
 
     /**
+     * Resolves a single app from the effective catalog (baked-in + validated cached overlay)
+     * so all install paths (Get Apps and Music setup) honor remote pauses, regex fixes, and signers.
+     */
+    fun resolveApp(context: Context, prefs: StudioPreferences, packageName: String): TrackedApp? =
+        loadEffectiveApps(context, prefs).firstOrNull { it.packageName == packageName }
+
+    /**
+     * Validates that a remote catalog payload has the right schema version, non-regressing
+     * revision, and an actual JSON `apps` array before persisting it to preferences.
+     */
+    fun isValidRemoteCatalogPayload(body: String, minRevision: Int): Boolean = try {
+        val root = JSONObject(body)
+        root.optInt("schemaVersion", -1) == SCHEMA_VERSION &&
+            root.optInt("revision", -1) >= minRevision &&
+            root.optJSONArray("apps") != null
+    } catch (_: Exception) {
+        false
+    }
+
+    /**
      * Refreshes the optional remote catalog overlay from the dedicated `catalog` branch.
      * Bounded to 3s connect/read and 64 KB body; silently no-ops when offline or 404.
      */
@@ -376,11 +400,7 @@ object CatalogStore {
             when (conn.responseCode) {
                 HttpURLConnection.HTTP_OK -> {
                     val body = readBoundedUtf8(conn, MAX_REMOTE_BYTES) ?: return false
-                    val root = JSONObject(body)
-                    val schema = root.optInt("schemaVersion", -1)
-                    val rev = root.optInt("revision", -1)
-                    if (schema == SCHEMA_VERSION && rev >= baked.revision) {
-                        // Validate merge doesn't throw before persisting.
+                    if (isValidRemoteCatalogPayload(body, baked.revision)) {
                         mergeCatalogOverlay(baked, body, versionCode)
                         prefs.saveCatalogCache(conn.getHeaderField("ETag"), body, nowMs)
                         true

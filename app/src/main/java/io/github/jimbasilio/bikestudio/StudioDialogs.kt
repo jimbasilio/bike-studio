@@ -518,6 +518,7 @@ object StudioDialogs {
         onOpenStorageSettings: () -> Unit,
         onOpenAfferFreeInfo: () -> Unit = {},
         onOpenUpdates: () -> Unit = {},
+        onOpenGetApps: () -> Unit = {},
     ) {
         val title = if (focusReturnToStock) "Restore Peloton" else "Bike Status"
         val subtitle = if (focusReturnToStock) {
@@ -648,7 +649,7 @@ object StudioDialogs {
                                 } else {
                                     "OpenRide"
                                 }
-                            null -> "Not installed (install in Updates)"
+                            null -> "Not installed (install in Get Apps)"
                         },
                         if (activeOpenRide != null) StudioTheme.LAVENDER else StudioTheme.MUTED,
                     ),
@@ -723,6 +724,7 @@ object StudioDialogs {
                                 DiagnosticAction.OPEN_AFFERFREE_INFO -> onOpenAfferFreeInfo()
                                 DiagnosticAction.OPEN_STORAGE_SETTINGS -> onOpenStorageSettings()
                                 DiagnosticAction.OPEN_UPDATES -> onOpenUpdates()
+                                DiagnosticAction.OPEN_GET_APPS -> onOpenGetApps()
                             }
                         }
                         fCard.addView(
@@ -786,7 +788,7 @@ object StudioDialogs {
                     if (!readiness.ready && !readiness.unsupported) {
                         StudioTheme.bindTouch(activity, gCard, 16) {
                             dialog.dismiss()
-                            onOpenUpdates()
+                            onOpenGetApps()
                         }
                     }
                     goalsRow.addView(
@@ -1660,7 +1662,13 @@ object StudioDialogs {
      */
     /** Plain steps for a rider's first trip into Aurora Store, whose own setup is easy to get lost in. */
     /** @param appName the music app Aurora will open to, or null when the rider will search for one. */
-    fun showAuroraGuide(activity: Activity, forMusic: Boolean, appName: String? = null, onOpen: () -> Unit): Dialog =
+    fun showAuroraGuide(
+        activity: Activity,
+        forMusic: Boolean,
+        appName: String? = null,
+        paidApp: Boolean = false,
+        onOpen: () -> Unit,
+    ): Dialog =
         createModal(
             activity,
             when {
@@ -1672,17 +1680,22 @@ object StudioDialogs {
             0.56f,
             compact = true,
         ) { dialog, body ->
+            val signInStep = if (paidApp) {
+                "This is a paid app: buy it on Google Play, then sign in to Aurora Store with the Google account that owns it (if you're signed in anonymously, sign out first). Note that Aurora is an unofficial client."
+            } else {
+                "Choose Anonymous to log in. If you see an error, tap Anonymous again."
+            }
             val steps = listOf(
                 "First time only: tap Next, then Grant beside Installer permission. Turn on the switch, then tap the back arrow at the bottom. Android's warning is normal.",
                 "Tap Grant beside External storage access, then Allow. Tap Finish.",
-                "Choose Anonymous to log in. If you see an error, tap Anonymous again.",
+                signInStep,
                 when {
                     appName != null -> "On the $appName page, tap Install, wait, then tap Install again when Android asks. If Aurora shows its front page instead, press Home and choose $appName again."
                     forMusic -> "Search for your music app. Tap Install, wait, then tap Install again when Android asks."
                     else -> "Search for the app you want. Tap Install, wait, then tap Install again when Android asks."
                 },
                 when {
-                    appName != null -> "Press Home. Bike Studio will help you finish. Aurora may still say Install; that's fine."
+                    appName != null && forMusic -> "Press Home. Bike Studio will help you finish. Aurora may still say Install; that's fine."
                     forMusic -> "Press Home, tap Music, and pick your app to sign in. Aurora may still say Install; that's fine."
                     else -> "Press Home and find your app in All Apps. Aurora may still say Install; that's fine."
                 },

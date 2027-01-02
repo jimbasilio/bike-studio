@@ -19,6 +19,7 @@ enum class DiagnosticAction {
     OPEN_AFFERFREE_INFO,
     OPEN_STORAGE_SETTINGS,
     OPEN_UPDATES,
+    OPEN_GET_APPS,
 }
 
 data class SetupCheckItem(
@@ -229,9 +230,9 @@ object BikeHealth {
                     id = "no_riding_app",
                     severity = DiagnosticSeverity.ACTION,
                     title = "Add a riding app",
-                    detail = "Open App Updates to install OpenRide or Grupetto.",
-                    actionLabel = "Open App Updates",
-                    action = DiagnosticAction.OPEN_UPDATES,
+                    detail = "Open Get Apps to install OpenRide or Grupetto.",
+                    actionLabel = "Open Get Apps",
+                    action = DiagnosticAction.OPEN_GET_APPS,
                 ),
             )
         }

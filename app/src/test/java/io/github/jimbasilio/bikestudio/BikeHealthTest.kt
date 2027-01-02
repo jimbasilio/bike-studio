@@ -140,6 +140,32 @@ class BikeHealthTest {
     }
 
     @Test
+    fun `missing riding app finding routes to Get Apps instead of Updates`() {
+        val report = BikeHealthReport(
+            guardState = GuardState.PROTECTED,
+            isDefaultHome = true,
+            currentHomePackage = "io.github.jimbasilio.bikestudio",
+            pelotonActivityInstalled = true,
+            pelotonActivityDisabled = true,
+            pelotonPluginDisabled = true,
+            openRideInstalled = false,
+            openRideVersion = null,
+            openRideBetaInstalled = false,
+            openRideBetaVersion = null,
+            grupettoInstalled = false,
+            grupettoBetaInstalled = false,
+            afferFreeInstalled = false,
+            afferFreeVersion = null,
+            storage = StorageStatus(1200, 4096, StorageLevel.HEALTHY),
+        )
+        val findings = BikeHealth.checkSetup(report, apiLevel = 29)
+        val missing = findings.firstOrNull { it.id == "no_riding_app" }
+        assertTrue("Expected no_riding_app finding", missing != null)
+        assertEquals(DiagnosticAction.OPEN_GET_APPS, missing?.action)
+        assertEquals("Open Get Apps", missing?.actionLabel)
+    }
+
+    @Test
     fun `goal readiness marks Coached Classes unsupported on Android 7 and Grupetto goals ready`() {
         val report = BikeHealthReport(
             guardState = GuardState.PROTECTED,

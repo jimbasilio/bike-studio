@@ -112,7 +112,7 @@ Test across these three mindsets whenever running observed sessions (include var
 ### F9 — Updating Ride Apps & Handling Failed Updates
 - **Requires:** Live device.
 - **Test:** Run online update check, partial failure (1 app fails, others succeed), mid-download interruption, low-storage failure (blocked before downloading), cancelling Android's installer, self-updating Bike Studio, switching OpenRide Standard/Beta, and an app signed with a different key (`Managed elsewhere`).
-- **Pass criteria:** **Updates** shows installed apps only (no discovery clutter), excludes `Managed elsewhere` apps from the badge count, failed or cancelled updates **never** break an already-working app or Home screen, and `More Apps ↗` opens **Get Apps**.
+- **Pass criteria:** **Updates** shows installed apps only (plus the AfferFree sensor-sharing repair offer when Bike Status detects an older OpenRide sharing sensors with Grupetto, with no general discovery clutter), excludes `Managed elsewhere` apps from the badge count, failed or cancelled updates **never** break an already-working app or Home screen, and `More Apps ↗` opens **Get Apps**.
 
 ### F10 — Surviving a Peloton System Update (OTA Recovery + Combined Warnings)
 - **Requires:** Live device (simulate Peloton launcher reset, re-enabled Peloton sign-in, and simultaneous `<600 MB` storage warning).

@@ -45,6 +45,7 @@ data class TrackedApp(
     val paused: Boolean = false,
     val pausedVersions: Set<String> = emptySet(),
     val minAppVersionCode: Long = 0L,
+    val paidApp: Boolean = false,
 ) {
     fun isSupportedOn(apiLevel: Int): Boolean = apiLevel >= minSdk
 

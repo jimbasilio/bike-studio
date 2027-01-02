@@ -22,8 +22,8 @@ class GetAppsDialogController(
     private val onRequestInstallPermission: () -> Unit,
     private val onInstallApp: (TrackedApp) -> Unit,
     private val onOpenApp: (InstalledApp) -> Unit,
-    private val onOpenInAurora: (packageName: String, displayName: String) -> Unit,
-    private val onSetPendingAuroraTarget: (packageName: String, displayName: String) -> Unit = { _, _ -> },
+    private val onOpenInAurora: (packageName: String, displayName: String, paidApp: Boolean) -> Unit,
+    private val onSetPendingAuroraTarget: (packageName: String, displayName: String, paidApp: Boolean) -> Unit = { _, _, _ -> },
     private val onOpenUpdates: () -> Unit,
     private val onDismissProgress: () -> Unit,
     private val onDismissed: () -> Unit,
@@ -111,6 +111,7 @@ class GetAppsDialogController(
         lookupError: String?,
         canInstall: Boolean,
         pendingAuroraLabel: String? = null,
+        pendingAuroraPaid: Boolean = false,
     ) {
         if (!dialog.isShowing) return
 
@@ -175,10 +176,15 @@ class GetAppsDialogController(
                     bold = true,
                 ),
             )
+            val signInHint = if (pendingAuroraPaid) {
+                "Tap Install beside Aurora Store below. Because $pendingAuroraLabel is a paid app, buy it on Google Play and sign in to Aurora with that Google account (not Anonymous)."
+            } else {
+                "Tap Install beside Aurora Store below. Once it's ready, Bike Studio will open $pendingAuroraLabel for you (Aurora's first launch uses an Anonymous sign-in)."
+            }
             hint.addView(
                 StudioTheme.label(
                     activity,
-                    "Tap Install beside Aurora Store below. Once it's ready, Bike Studio will open $pendingAuroraLabel for you (Aurora's first launch uses an Anonymous sign-in).",
+                    signInHint,
                     14f,
                     StudioTheme.SUBTITLE,
                 ).apply { setPadding(0, StudioTheme.dp(activity, 4), 0, 0) },
@@ -531,7 +537,7 @@ class GetAppsDialogController(
             ) {
                 if (auroraInstalled != null) {
                     dialog.dismiss()
-                    onOpenInAurora(app.packageName, app.displayName)
+                    onOpenInAurora(app.packageName, app.displayName, app.paidApp)
                 } else if (auroraEntry != null) {
                     showAuroraRequiredPrompt(app, auroraEntry, canInstall)
                 }
@@ -615,10 +621,15 @@ class GetAppsDialogController(
             0.54f,
             compact = true,
         ) { confirmDialog, body ->
+            val promptBody = if (target.paidApp) {
+                "Bike Studio can install Aurora Store right now. Because ${target.displayName} is a paid app, buy it on Google Play first, then sign in to Aurora Store with the Google account that owns it (Anonymous sign-in only works for free apps). Note that Aurora is an unofficial client."
+            } else {
+                "Bike Studio can install Aurora Store right now. Aurora's first launch asks you to grant permissions and choose Anonymous sign-in, then you can get ${target.displayName}."
+            }
             body.addView(
                 StudioTheme.label(
                     activity,
-                    "Bike Studio can install Aurora Store right now. Aurora's first launch asks you to grant permissions and choose Anonymous sign-in, then you can get ${target.displayName}.",
+                    promptBody,
                     17f,
                     StudioTheme.WHITE,
                 ).apply { setPadding(0, StudioTheme.dp(activity, 6), 0, StudioTheme.dp(activity, 18)) },
@@ -634,7 +645,7 @@ class GetAppsDialogController(
                 enabled = true,
             ) {
                 confirmDialog.dismiss()
-                onSetPendingAuroraTarget(target.packageName, target.displayName)
+                onSetPendingAuroraTarget(target.packageName, target.displayName, target.paidApp)
                 if (!canInstall) {
                     onRequestInstallPermission()
                 } else {

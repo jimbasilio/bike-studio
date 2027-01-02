@@ -21,14 +21,35 @@ class CatalogStoreTest {
     @Test
     fun repoCatalogIsValidAndWithinCapsAndFrozenIds() {
         val raw = readRepoCatalogJson()
+        val rawRoot = JSONObject(raw)
+        val rawApps = rawRoot.getJSONArray("apps")
+
+        // Validate raw JSON source BEFORE parseBakedCatalog silently filters or caps entries.
+        val rawIds = mutableSetOf<String>()
+        val rawPackages = mutableSetOf<String>()
+        var rawDirectCount = 0
+        for (i in 0 until rawApps.length()) {
+            val obj = rawApps.getJSONObject(i)
+            val id = obj.getString("id")
+            val pkg = obj.getString("packageName")
+            val source = obj.getString("source")
+            assertTrue("Duplicate raw catalog id: $id", rawIds.add(id))
+            assertTrue("Duplicate raw catalog packageName: $pkg", rawPackages.add(pkg))
+            assertFalse("Reserved package in raw catalog: $pkg", CatalogStore.isReservedPackage(pkg))
+            if (source != UpdateSource.AURORA_POINTER.name) rawDirectCount++
+        }
+        assertTrue(
+            "Raw direct-install catalog must stay <= ${CatalogStore.MAX_DIRECT_INSTALL_APPS} (found $rawDirectCount)",
+            rawDirectCount <= CatalogStore.MAX_DIRECT_INSTALL_APPS,
+        )
+
         val snapshot = CatalogStore.parseBakedCatalog(raw)
         assertEquals(CatalogStore.SCHEMA_VERSION, snapshot.schemaVersion)
         assertTrue("revision must be >= 1", snapshot.revision >= 1)
-
-        val directApps = snapshot.apps.filter { it.source != UpdateSource.AURORA_POINTER }
-        assertTrue(
-            "Direct-install catalog must stay <= ${CatalogStore.MAX_DIRECT_INSTALL_APPS} (found ${directApps.size})",
-            directApps.size <= CatalogStore.MAX_DIRECT_INSTALL_APPS,
+        assertEquals(
+            "parseBakedCatalog silently dropped an entry from catalog/v1/apps.json",
+            rawApps.length(),
+            snapshot.apps.size,
         )
 
         // Frozen IDs — never rename/delete without breaking disclosure acks or overlays.
@@ -48,10 +69,8 @@ class CatalogStoreTest {
             "droidify",
         )
         assertTrue("Missing frozen catalog ids: ${expectedFrozenIds - ids}", ids.containsAll(expectedFrozenIds))
+        assertTrue("QZ pointer should be flagged as paidApp", snapshot.apps.first { it.id == "qz" }.paidApp)
 
-        // No duplicate packageNames, no reserved packages, all direct apps have pinned signers.
-        val packages = snapshot.apps.map { it.packageName }
-        assertEquals("Duplicate package names in catalog", packages.size, packages.toSet().size)
         for (app in snapshot.apps) {
             assertFalse("Reserved package in catalog: ${app.packageName}", CatalogStore.isReservedPackage(app.packageName))
             if (app.source != UpdateSource.AURORA_POINTER) {
@@ -235,6 +254,16 @@ class CatalogStoreTest {
         // Large 161 MB APK (SmartSpin2k) needs 500 + 322 = 822 MB
         assertTrue(ApkInstaller.hasEnoughStorageForDownload(825 * mb, 161 * mb))
         assertFalse(ApkInstaller.hasEnoughStorageForDownload(800 * mb, 161 * mb))
+    }
+
+    @Test
+    fun remoteCatalogPayloadValidatorRejectsMissingOrNonArrayApps() {
+        assertTrue(CatalogStore.isValidRemoteCatalogPayload("""{"schemaVersion":1,"revision":1,"apps":[]}""", 1))
+        assertFalse(CatalogStore.isValidRemoteCatalogPayload("""{"schemaVersion":1,"revision":2}""", 1))
+        assertFalse(CatalogStore.isValidRemoteCatalogPayload("""{"schemaVersion":1,"revision":2,"apps":{}}""", 1))
+        assertFalse(CatalogStore.isValidRemoteCatalogPayload("""{"schemaVersion":2,"revision":2,"apps":[]}""", 1))
+        assertFalse(CatalogStore.isValidRemoteCatalogPayload("""{"schemaVersion":1,"revision":1,"apps":[]}""", 2))
+        assertFalse(CatalogStore.isValidRemoteCatalogPayload("not json", 1))
     }
 
     @Test

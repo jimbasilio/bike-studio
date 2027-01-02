@@ -88,6 +88,7 @@ class StudioActivity : Activity() {
     private var getAppsLookupError: String? = null
     private var pendingAuroraTarget: Pair<String, String>? = null
     private var pendingAuroraForMusic: Boolean = false
+    private var pendingAuroraPaid: Boolean = false
     private var allAppsOverlay: StudioDialogs.AllAppsHandle? = null
     private var reopenRestoreOnResume = false
     private var audioRegistered = false
@@ -127,11 +128,13 @@ class StudioActivity : Activity() {
                     if (progress.packageName == AppCatalog.PKG_AURORA) {
                         val pending = pendingAuroraTarget
                         val forMusic = pendingAuroraForMusic
+                        val paidApp = pendingAuroraPaid
                         if (pending != null) {
                             pendingAuroraTarget = null
                             pendingAuroraForMusic = false
+                            pendingAuroraPaid = false
                             getAppsDialog?.dialog?.dismiss()
-                            openPackageInAurora(pending.first, pending.second, forMusic)
+                            openPackageInAurora(pending.first, pending.second, forMusic, paidApp)
                         }
                     }
                 }
@@ -1503,6 +1506,7 @@ class StudioActivity : Activity() {
             },
             onOpenAfferFreeInfo = { openAppInfo(AppCatalog.PKG_AFFERFREE, "AfferFree") },
             onOpenUpdates = { openUpdatesDialog() },
+            onOpenGetApps = { handleGetApps() },
         )
     }
 
@@ -1663,21 +1667,25 @@ class StudioActivity : Activity() {
             lookupError = getAppsLookupError,
             canInstall = apkInstaller.canRequestPackageInstalls(),
             pendingAuroraLabel = pendingAuroraTarget?.second,
+            pendingAuroraPaid = pendingAuroraPaid,
         )
     }
 
     private fun handleGetApps(
         pendingTarget: Pair<String, String>? = null,
         forMusic: Boolean = false,
+        paidApp: Boolean = false,
     ) {
         getAppsDialog?.dialog?.dismiss()
         getAppsLookupError = null
         if (pendingTarget != null) {
             pendingAuroraTarget = pendingTarget
             pendingAuroraForMusic = forMusic
+            pendingAuroraPaid = paidApp
         } else {
             pendingAuroraTarget = null
             pendingAuroraForMusic = false
+            pendingAuroraPaid = false
         }
         getAppsDialog = GetAppsDialogController(
             activity = this,
@@ -1695,12 +1703,13 @@ class StudioActivity : Activity() {
                     launchPackage(app.packageName, app.activityName, app.label)
                 }
             },
-            onOpenInAurora = { pkg, label ->
-                openPackageInAurora(pkg, label, forMusic = false)
+            onOpenInAurora = { pkg, label, isPaid ->
+                openPackageInAurora(pkg, label, forMusic = false, paidApp = isPaid)
             },
-            onSetPendingAuroraTarget = { pkg, label ->
+            onSetPendingAuroraTarget = { pkg, label, isPaid ->
                 pendingAuroraTarget = pkg to label
                 pendingAuroraForMusic = false
+                pendingAuroraPaid = isPaid
                 renderGetAppsUi()
             },
             onOpenUpdates = {
@@ -1730,7 +1739,20 @@ class StudioActivity : Activity() {
         fetchingInstallPackage = app.packageName
         renderGetAppsUi()
         Thread {
-            val status = AppUpdateEngine.fetchForFirstInstall(app)
+            val effective = CatalogStore.resolveApp(this, prefs, app.packageName)
+            val status = if (effective == null) {
+                AppUpdateStatus(
+                    app = app,
+                    installedVersion = "",
+                    installedVersionCode = 0L,
+                    latestRelease = null,
+                    newerReleases = emptyList(),
+                    error = "${app.displayName} is not currently available to install.",
+                    isInstalled = false,
+                )
+            } else {
+                AppUpdateEngine.fetchForFirstInstall(effective)
+            }
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 fetchingInstallPackage = null
@@ -1753,14 +1775,19 @@ class StudioActivity : Activity() {
         }.start()
     }
 
-    private fun openPackageInAurora(packageName: String, label: String, forMusic: Boolean) {
+    private fun openPackageInAurora(
+        packageName: String,
+        label: String,
+        forMusic: Boolean,
+        paidApp: Boolean = false,
+    ) {
         val aurora = installedApps.firstOrNull { it.packageName == AppCatalog.PKG_AURORA }
         if (aurora == null) {
-            handleGetApps(pendingTarget = packageName to label, forMusic = forMusic)
+            handleGetApps(pendingTarget = packageName to label, forMusic = forMusic, paidApp = paidApp)
             return
         }
         val service = MusicService(name = label, packageName = packageName, appLabel = label)
-        showAuroraGuide(aurora, forMusic = forMusic, service = service)
+        showAuroraGuide(aurora, forMusic = forMusic, service = service, paidApp = paidApp)
     }
 
     /** Mainstream music apps come from Aurora Store; offer 1-tap Aurora install if not installed yet. */
@@ -1776,8 +1803,13 @@ class StudioActivity : Activity() {
         }
     }
 
-    private fun showAuroraGuide(store: InstalledApp, forMusic: Boolean, service: MusicService? = null) {
-        StudioDialogs.showAuroraGuide(this, forMusic, service?.appLabel) {
+    private fun showAuroraGuide(
+        store: InstalledApp,
+        forMusic: Boolean,
+        service: MusicService? = null,
+        paidApp: Boolean = false,
+    ) {
+        StudioDialogs.showAuroraGuide(this, forMusic, service?.appLabel, paidApp = paidApp) {
             prefs.auroraGuideShown = true
             if (service == null) {
                 launchAppStore(store)
@@ -1794,10 +1826,23 @@ class StudioActivity : Activity() {
         }
     }
 
-    /** Finds the app's official release, then hands it to the same installer Updates uses. */
+    /** Resolves the effective catalog entry off the main thread, then hands it to the shared installer. */
     private fun installMusicApp(app: TrackedApp, onError: (String) -> Unit) {
         Thread {
-            val status = AppUpdateEngine.fetchForFirstInstall(app)
+            val effective = CatalogStore.resolveApp(this, prefs, app.packageName)
+            val status = if (effective == null) {
+                AppUpdateStatus(
+                    app = app,
+                    installedVersion = "",
+                    installedVersionCode = 0L,
+                    latestRelease = null,
+                    newerReleases = emptyList(),
+                    error = "${app.displayName} is not currently available to install.",
+                    isInstalled = false,
+                )
+            } else {
+                AppUpdateEngine.fetchForFirstInstall(effective)
+            }
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 val error = status.error
