@@ -60,6 +60,7 @@ No AI app? [Set it up yourself](docs/SETUP.md#set-it-up-without-ai) with a point
 - [Fix a problem](docs/HELP.md): missing numbers, Peloton's screen coming back, storage, going back
 - [Setup details](docs/SETUP.md): cables, Wi-Fi, and setup without AI
 - [Technical details](docs/TECHNICAL.md): tested hardware, security and building from source
+- [Usage metrics & privacy](docs/TELEMETRY.md): optional anonymous metrics (off until you agree) and everything sent or never sent
 
 Stuck? [Open an issue](https://github.com/jimbasilio/bike-studio/issues).
 

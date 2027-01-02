@@ -5,6 +5,7 @@ import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.Dialog
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.provider.Settings
@@ -19,6 +20,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 import kotlin.math.cos
 import kotlin.math.exp
@@ -511,6 +513,9 @@ object StudioDialogs {
         report: BikeHealthReport,
         preferredOpenRide: OpenRideVariant,
         focusReturnToStock: Boolean = false,
+        telemetryEnabled: Boolean = false,
+        onToggleTelemetry: (Boolean) -> Unit = {},
+        onShowTelemetryInfo: () -> Unit = {},
         onOpenHomeSettings: () -> Unit,
         onOpenPelotonAppInfo: (String) -> Unit,
         onOpenGrupetto: () -> Unit,
@@ -893,6 +898,88 @@ object StudioDialogs {
                 }
                 body.addView(
                     storageCard,
+                    LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                        bottomMargin = StudioTheme.dp(activity, 18)
+                    },
+                )
+
+                // Privacy & optional anonymous usage metrics
+                body.addView(sectionHeading(activity, TelemetryCopy.SETTINGS_SECTION))
+                var currentTelemetry = telemetryEnabled
+                val statusLabel = StudioTheme.label(
+                    activity,
+                    TelemetryCopy.settingsStatus(currentTelemetry),
+                    15f,
+                    if (currentTelemetry) StudioTheme.LAVENDER else StudioTheme.MUTED,
+                ).apply { setPadding(0, StudioTheme.dp(activity, 3), 0, 0) }
+                val privacyCard = StudioTheme.row(activity).apply {
+                    background = StudioTheme.surface(
+                        activity,
+                        StudioTheme.CARD_TOP,
+                        StudioTheme.CARD_BOT,
+                        if (currentTelemetry) StudioTheme.LAVENDER else StudioTheme.CARD_STROKE,
+                        20,
+                        strokeDp = if (currentTelemetry) 2 else 1,
+                    )
+                    setPadding(
+                        StudioTheme.dp(activity, 24),
+                        StudioTheme.dp(activity, 16),
+                        StudioTheme.dp(activity, 24),
+                        StudioTheme.dp(activity, 16),
+                    )
+                }
+                val privacyText = StudioTheme.column(activity)
+                privacyText.addView(StudioTheme.label(activity, TelemetryCopy.SETTINGS_TITLE, 19f, StudioTheme.WHITE, bold = true))
+                privacyText.addView(statusLabel)
+                privacyCard.addView(privacyText, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+                val infoBtn = primaryActionButton(
+                    activity,
+                    TelemetryCopy.WHATS_COLLECTED,
+                    StudioTheme.TOOL_TOP,
+                    StudioTheme.WHITE,
+                ) {
+                    onShowTelemetryInfo()
+                }
+                privacyCard.addView(
+                    infoBtn,
+                    LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(activity, 46)).apply {
+                        leftMargin = StudioTheme.dp(activity, 14)
+                        rightMargin = StudioTheme.dp(activity, 16)
+                    },
+                )
+
+                val telemetrySwitch = Switch(activity).apply {
+                    isChecked = currentTelemetry
+                    contentDescription = TelemetryCopy.SETTINGS_TITLE
+                    thumbTintList = ColorStateList.valueOf(if (currentTelemetry) StudioTheme.YELLOW else StudioTheme.MUTED)
+                    trackTintList = ColorStateList.valueOf(if (currentTelemetry) 0x94f5c144.toInt() else 0x55ffffff)
+                    setOnCheckedChangeListener { _, checked ->
+                        currentTelemetry = checked
+                        statusLabel.text = TelemetryCopy.settingsStatus(checked)
+                        statusLabel.setTextColor(if (checked) StudioTheme.LAVENDER else StudioTheme.MUTED)
+                        thumbTintList = ColorStateList.valueOf(if (checked) StudioTheme.YELLOW else StudioTheme.MUTED)
+                        trackTintList = ColorStateList.valueOf(if (checked) 0x94f5c144.toInt() else 0x55ffffff)
+                        privacyCard.background = StudioTheme.surface(
+                            activity,
+                            StudioTheme.CARD_TOP,
+                            StudioTheme.CARD_BOT,
+                            if (checked) StudioTheme.LAVENDER else StudioTheme.CARD_STROKE,
+                            20,
+                            strokeDp = if (checked) 2 else 1,
+                        )
+                        onToggleTelemetry(checked)
+                    }
+                }
+                privacyCard.addView(
+                    telemetrySwitch,
+                    LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT),
+                )
+                StudioTheme.bindTouch(activity, privacyCard, 20) {
+                    telemetrySwitch.isChecked = !telemetrySwitch.isChecked
+                }
+                body.addView(
+                    privacyCard,
                     LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                         bottomMargin = StudioTheme.dp(activity, 18)
                     },
@@ -1893,4 +1980,158 @@ object StudioDialogs {
         dialog.show()
         return dialog
     }
+
+    /**
+     * One-time opt-in usage-metrics prompt. Pressing Back counts as "No thanks" so Bike Studio
+     * never nags, while stray taps outside the modal don't accidentally dismiss it on a bike.
+     * Opening "What's collected" stacks on top without dismissing this prompt.
+     */
+    fun showTelemetryConsent(
+        activity: Activity,
+        onShare: () -> Unit,
+        onDecline: () -> Unit,
+        onShowWhatsCollected: () -> Unit,
+    ): Dialog {
+        val dialog = Dialog(activity)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.setCanceledOnTouchOutside(false)
+
+        var decided = false
+        val root = StudioTheme.column(activity).apply {
+            background = StudioTheme.surface(
+                activity,
+                StudioTheme.MODAL_BG,
+                StudioTheme.BG_BOT,
+                StudioTheme.MODAL_STROKE,
+                26,
+                strokeDp = 2,
+            )
+            setPadding(
+                StudioTheme.dp(activity, 34),
+                StudioTheme.dp(activity, 30),
+                StudioTheme.dp(activity, 34),
+                StudioTheme.dp(activity, 28),
+            )
+        }
+
+        root.addView(StudioTheme.label(activity, TelemetryCopy.PROMPT_TITLE, 28f, StudioTheme.WHITE, bold = true))
+        root.addView(
+            StudioTheme.label(activity, TelemetryCopy.PROMPT_BODY, 17f, StudioTheme.SUBTITLE).apply {
+                setLineSpacing(StudioTheme.dp(activity, 4).toFloat(), 1f)
+                setPadding(0, StudioTheme.dp(activity, 14), 0, StudioTheme.dp(activity, 26))
+            },
+        )
+
+        val buttonRow = StudioTheme.row(activity)
+        val infoBtn = primaryActionButton(
+            activity,
+            TelemetryCopy.WHATS_COLLECTED,
+            StudioTheme.TOOL_TOP,
+            StudioTheme.WHITE,
+        ) {
+            onShowWhatsCollected()
+        }
+        buttonRow.addView(
+            infoBtn,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(activity, 54)),
+        )
+        buttonRow.addView(View(activity), LinearLayout.LayoutParams(0, 1, 1f))
+
+        val declineBtn = primaryActionButton(
+            activity,
+            TelemetryCopy.DECLINE,
+            StudioTheme.TOOL_TOP,
+            StudioTheme.SUBTITLE,
+        ) {
+            if (!decided) {
+                decided = true
+                dialog.dismiss()
+                onDecline()
+            }
+        }
+        buttonRow.addView(
+            declineBtn,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(activity, 54)).apply {
+                rightMargin = StudioTheme.dp(activity, 12)
+            },
+        )
+
+        val shareBtn = primaryActionButton(
+            activity,
+            TelemetryCopy.SHARE,
+            StudioTheme.YELLOW,
+            StudioTheme.INK,
+        ) {
+            if (!decided) {
+                decided = true
+                dialog.dismiss()
+                onShare()
+            }
+        }
+        buttonRow.addView(
+            shareBtn,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(activity, 54)),
+        )
+        root.addView(buttonRow)
+
+        dialog.setOnCancelListener {
+            if (!decided) {
+                decided = true
+                onDecline()
+            }
+        }
+        dialog.setContentView(root)
+        dialog.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            val dm = activity.resources.displayMetrics
+            setLayout((dm.widthPixels * 0.68f).toInt(), WindowManager.LayoutParams.WRAP_CONTENT)
+            addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            setDimAmount(0.68f)
+        }
+        dialog.show()
+        return dialog
+    }
+
+    /** Plain-English summary of what anonymous usage metrics send and never send. */
+    fun showTelemetryInfo(activity: Activity): Dialog =
+        createModal(
+            activity = activity,
+            title = TelemetryCopy.WHATS_COLLECTED,
+            subtitle = "Anonymous usage metrics in Bike Studio",
+            widthFraction = 0.72f,
+        ) { _, body ->
+            for ((heading, bullets) in TelemetryCopy.noticeSections) {
+                body.addView(sectionHeading(activity, heading.uppercase()))
+                val card = StudioTheme.column(activity).apply {
+                    background = StudioTheme.surface(
+                        activity,
+                        StudioTheme.CARD_TOP,
+                        StudioTheme.CARD_BOT,
+                        StudioTheme.CARD_STROKE,
+                        18,
+                    )
+                    setPadding(
+                        StudioTheme.dp(activity, 22),
+                        StudioTheme.dp(activity, 16),
+                        StudioTheme.dp(activity, 22),
+                        StudioTheme.dp(activity, 16),
+                    )
+                }
+                bullets.forEachIndexed { idx, line ->
+                    card.addView(
+                        StudioTheme.label(activity, "•  $line", 15.5f, StudioTheme.SUBTITLE).apply {
+                            setLineSpacing(StudioTheme.dp(activity, 3).toFloat(), 1f)
+                            if (idx > 0) setPadding(0, StudioTheme.dp(activity, 8), 0, 0)
+                        },
+                    )
+                }
+                body.addView(
+                    card,
+                    LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                    ).apply { bottomMargin = StudioTheme.dp(activity, 16) },
+                )
+            }
+        }
 }

@@ -1,9 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- GitHub's download servers use Let's Encrypt, whose ISRG Root X1 certificate is missing from
-         Android 7.0. Trust it for those servers only, so app downloads work there too. -->
+    <!-- GitHub's download servers and Aptabase US use Let's Encrypt, whose ISRG Root X1
+         certificate is missing from Android 7.0. Trust it alongside system roots for these
+         hosts only, so app downloads and optional usage metrics work on Android 7 too. -->
     <domain-config>
         <domain includeSubdomains="true">githubusercontent.com</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/isrg_root_x1" />
+        </trust-anchors>
+    </domain-config>
+    <domain-config>
+        <domain includeSubdomains="false">us.aptabase.com</domain>
         <trust-anchors>
             <certificates src="system" />
             <certificates src="@raw/isrg_root_x1" />
