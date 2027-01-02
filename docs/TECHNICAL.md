@@ -19,8 +19,8 @@ The four landscape images were generated with OpenAI for [Ride Launcher](https:/
 
 ## Security, Signing & Permissions
 
-- Pure Kotlin + native Android Views with no analytics, no telemetry, and no third-party SDKs.
-- Permissions: `INTERNET` + `REQUEST_INSTALL_PACKAGES` for official GitHub release checks and user-approved APK installs; `QUERY_ALL_PACKAGES` to list your apps; `POST_NOTIFICATIONS` for update notices; and an optional notification-listener service, used only to read media sessions for the Music controls (it never reads your notifications).
+- Pure Kotlin + native Android Views with zero third-party SDKs. Optional anonymous usage metrics (via Aptabase) are **off until you opt in** — see [docs/TELEMETRY.md](TELEMETRY.md) for the exact event list and how to toggle them in **Bike Status**.
+- Permissions: `INTERNET` + `REQUEST_INSTALL_PACKAGES` for official app release checks, user-approved APK installs, and optional anonymous usage metrics when turned on; `QUERY_ALL_PACKAGES` to list your apps; `POST_NOTIFICATIONS` for update notices; and an optional notification-listener service, used only to read media sessions for the Music controls (it never reads your notifications).
 - Checks the downloaded package name and GitHub's SHA-256 digest when one is published, and compares signing certificates with the installed app when Android provides them. Android itself refuses any update signed with a different key.
 
 ## Building from Source

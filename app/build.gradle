@@ -8,9 +8,21 @@ if (keystorePropsFile.exists()) {
     keystoreProps.load(new FileInputStream(keystorePropsFile))
 }
 
+def aptabaseAppKey = (
+    project.hasProperty("aptabaseAppKey")
+        ? project.property("aptabaseAppKey").toString()
+        : (System.getenv("APTABASE_APP_KEY") != null
+            ? System.getenv("APTABASE_APP_KEY")
+            : "A-US-2768645612")
+).trim()
+
 android {
     namespace = 'io.github.jimbasilio.bikestudio'
     compileSdk = 34
+
+    buildFeatures {
+        buildConfig = true
+    }
 
     defaultConfig {
         applicationId = "io.github.jimbasilio.bikestudio"
@@ -18,6 +30,7 @@ android {
         targetSdk = 34
         versionCode = (project.findProperty("releaseVersionCode")?.toString()?.toInteger() ?: 20)
         versionName = (project.findProperty("releaseVersionName")?.toString() ?: "0.12.0-beta.1")
+        buildConfigField "String", "APTABASE_APP_KEY", "\"${aptabaseAppKey.replace("\"", "")}\""
     }
 
     signingConfigs {

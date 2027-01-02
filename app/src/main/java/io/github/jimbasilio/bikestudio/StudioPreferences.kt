@@ -12,6 +12,16 @@ enum class OpenRideVariant(val id: String) {
     }
 }
 
+enum class TelemetryConsent(val id: String) {
+    UNASKED("unasked"),
+    GRANTED("granted"),
+    DECLINED("declined");
+
+    companion object {
+        fun fromId(raw: String?): TelemetryConsent = entries.firstOrNull { it.id == raw } ?: UNASKED
+    }
+}
+
 enum class HomeLayout(val id: String, val rows: Int, val capacity: Int, val label: String) {
     THREE_APPS("three_apps", rows = 2, capacity = 3, label = "3 apps"),
     FIVE_APPS("five_apps", rows = 3, capacity = 5, label = "5 apps");
@@ -189,6 +199,13 @@ class StudioPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_INCLUDE_BETA_UPDATES, false)
         set(value) = prefs.edit().putBoolean(KEY_INCLUDE_BETA_UPDATES, value).apply()
 
+    var telemetryConsent: TelemetryConsent
+        get() = TelemetryConsent.fromId(prefs.getString(KEY_TELEMETRY_CONSENT, null))
+        set(value) = prefs.edit().putString(KEY_TELEMETRY_CONSENT, value.id).apply()
+
+    val telemetryEnabled: Boolean
+        get() = telemetryConsent == TelemetryConsent.GRANTED
+
     var lowStorageLatched: Boolean
         get() = prefs.getBoolean(KEY_LOW_STORAGE_LATCHED, false)
         set(value) = prefs.edit().putBoolean(KEY_LOW_STORAGE_LATCHED, value).apply()
@@ -362,6 +379,7 @@ class StudioPreferences(context: Context) {
         private const val KEY_CATALOG_ETAG = "catalog_etag"
         private const val KEY_CATALOG_JSON = "catalog_json"
         private const val KEY_INCLUDE_BETA_UPDATES = "include_beta_updates"
+        private const val KEY_TELEMETRY_CONSENT = "telemetry_consent"
         private const val KEY_LOW_STORAGE_LATCHED = "low_storage_latched"
         private const val KEY_PENDING_SELF_UPDATE_NONCE = "pending_self_update_nonce"
         private const val KEY_PENDING_SELF_UPDATE_SESSION = "pending_self_update_session"
