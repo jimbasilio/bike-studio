@@ -37,6 +37,7 @@ class UpdateDialogController(
     private val subtitleView: TextView
     private val refreshBtn: TextView
     private val bodyContainer: LinearLayout
+    private val footerContainer: LinearLayout
     private val expandedNotes = mutableMapOf<String, Boolean>()
     private var unsupportedExpanded = false
     private var checkingNow = false
@@ -114,10 +115,29 @@ class UpdateDialogController(
 
         val scroll = ScrollView(activity).apply { isVerticalScrollBarEnabled = true }
         bodyContainer = StudioTheme.column(activity).apply {
-            setPadding(0, StudioTheme.dp(activity, 18), 0, StudioTheme.dp(activity, 8))
+            setPadding(0, StudioTheme.dp(activity, 6), 0, StudioTheme.dp(activity, 8))
         }
         scroll.addView(bodyContainer)
-        root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        root.addView(
+            scroll,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f).apply {
+                topMargin = StudioTheme.dp(activity, 12)
+            },
+        )
+
+        val footerDivider = View(activity).apply { setBackgroundColor(StudioTheme.TOOL_STROKE) }
+        root.addView(
+            footerDivider,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, StudioTheme.dp(activity, 1)).apply {
+                topMargin = StudioTheme.dp(activity, 10)
+                bottomMargin = StudioTheme.dp(activity, 12)
+            },
+        )
+        footerContainer = StudioTheme.column(activity)
+        root.addView(
+            footerContainer,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT),
+        )
 
         dialog.setContentView(root)
         dialog.window?.apply {
@@ -168,6 +188,11 @@ class UpdateDialogController(
         }
 
         bodyContainer.removeAllViews()
+        footerContainer.removeAllViews()
+        footerContainer.addView(
+            buildBetaChannelRow(busy),
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT),
+        )
 
         // 1. One-time install permission prompt if not granted yet
         if (!canInstall) {
@@ -329,14 +354,6 @@ class UpdateDialogController(
         }
 
         bodyContainer.addView(
-            buildBetaChannelRow(busy),
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = StudioTheme.dp(activity, 6)
-                bottomMargin = StudioTheme.dp(activity, 10)
-            },
-        )
-
-        bodyContainer.addView(
             StudioTheme.label(
                 activity,
                 "Installed apps update here (Android asks you to confirm each install). To add new apps, tap More Apps.",
@@ -354,26 +371,38 @@ class UpdateDialogController(
                 StudioTheme.TOOL_TOP,
                 StudioTheme.TOOL_BOT,
                 if (enabled) StudioTheme.LAVENDER else StudioTheme.TOOL_STROKE,
-                16,
+                14,
+                strokeDp = if (enabled) 2 else 1,
             )
             setPadding(
-                StudioTheme.dp(activity, 20),
-                StudioTheme.dp(activity, 14),
-                StudioTheme.dp(activity, 20),
-                StudioTheme.dp(activity, 14),
+                StudioTheme.dp(activity, 18),
+                StudioTheme.dp(activity, 10),
+                StudioTheme.dp(activity, 18),
+                StudioTheme.dp(activity, 10),
             )
         }
-        val textCol = StudioTheme.column(activity)
-        textCol.addView(StudioTheme.label(activity, "Include beta updates", 17f, StudioTheme.WHITE, bold = true))
-        textCol.addView(
+        val labelRow = StudioTheme.row(activity)
+        labelRow.addView(
             StudioTheme.label(
                 activity,
-                "Get early versions first. They may have bugs.",
-                14f,
-                StudioTheme.MUTED,
-            ).apply { setPadding(0, StudioTheme.dp(activity, 2), 0, 0) },
+                "Include beta updates",
+                16f,
+                if (enabled) StudioTheme.WHITE else StudioTheme.SUBTITLE,
+                bold = true,
+                singleLine = true,
+            ),
         )
-        row.addView(textCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        labelRow.addView(
+            StudioTheme.label(
+                activity,
+                if (enabled) "  ·  Beta channel on — early versions may have bugs" else "  ·  Early versions, may have bugs",
+                14f,
+                if (enabled) StudioTheme.LAVENDER else StudioTheme.MUTED,
+                singleLine = true,
+            ),
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        row.addView(labelRow, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
         val toggle = Switch(activity).apply {
             isChecked = enabled
@@ -392,7 +421,7 @@ class UpdateDialogController(
             },
         )
         if (!busy) {
-            StudioTheme.bindTouch(activity, row, 16) {
+            StudioTheme.bindTouch(activity, row, 14) {
                 toggle.isChecked = !toggle.isChecked
             }
         }
