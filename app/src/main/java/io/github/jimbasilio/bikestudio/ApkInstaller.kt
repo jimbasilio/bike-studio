@@ -54,6 +54,7 @@ sealed class InstallProgress {
         val displayName: String,
         val version: String,
         val packageSnapshot: PackageSnapshot? = null,
+        val isUpdate: Boolean = true,
     ) : InstallProgress()
 
     data class Failed(
@@ -62,6 +63,7 @@ sealed class InstallProgress {
         val message: String,
         val cancelled: Boolean = false,
         val packageSnapshot: PackageSnapshot? = null,
+        val isUpdate: Boolean = true,
     ) : InstallProgress()
 }
 
@@ -211,6 +213,7 @@ class ApkInstaller(
                     displayName = next.app.displayName,
                     message = "No compatible update file was found for this release.",
                     packageSnapshot = readPackageSnapshot(next.app.packageName),
+                    isUpdate = next.isInstalled,
                 ),
             )
             return
@@ -275,6 +278,7 @@ class ApkInstaller(
                         displayName = next.app.displayName,
                         message = describeDownloadFailure(ex),
                         packageSnapshot = readPackageSnapshot(next.app.packageName),
+                        isUpdate = next.isInstalled,
                     ),
                 )
             }
@@ -328,6 +332,7 @@ class ApkInstaller(
             }
 
             PackageInstaller.STATUS_SUCCESS -> {
+                val wasUpdate = activeItem?.isInstalled ?: true
                 clearActiveSession()
                 activeFile?.delete()
                 activeFile = null
@@ -338,6 +343,7 @@ class ApkInstaller(
                         displayName = displayName,
                         version = version,
                         packageSnapshot = readPackageSnapshot(pkg),
+                        isUpdate = wasUpdate,
                     ),
                 )
                 if (queue.isNotEmpty()) {
@@ -348,6 +354,7 @@ class ApkInstaller(
             }
 
             PackageInstaller.STATUS_FAILURE_ABORTED -> {
+                val wasUpdate = activeItem?.isInstalled ?: true
                 clearActiveSession()
                 activeFile?.delete()
                 activeFile = null
@@ -360,6 +367,7 @@ class ApkInstaller(
                         message = "Install cancelled.",
                         cancelled = true,
                         packageSnapshot = readPackageSnapshot(pkg),
+                        isUpdate = wasUpdate,
                     ),
                 )
             }
@@ -372,6 +380,7 @@ class ApkInstaller(
     }
 
     private fun finishWithFailure(pkg: String, displayName: String, message: String) {
+        val wasUpdate = activeItem?.isInstalled ?: true
         clearActiveSession()
         activeFile?.delete()
         activeFile = null
@@ -383,6 +392,7 @@ class ApkInstaller(
                 displayName = displayName,
                 message = message,
                 packageSnapshot = readPackageSnapshot(pkg),
+                isUpdate = wasUpdate,
             ),
         )
     }
@@ -623,6 +633,7 @@ class ApkInstaller(
                         displayName = displayName,
                         message = "Couldn't open Android installer: ${ex.message}",
                         packageSnapshot = readPackageSnapshot(expectedPackageName),
+                        isUpdate = true,
                     ),
                 )
             }

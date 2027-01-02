@@ -238,7 +238,7 @@ If rejected (e.g., older Android 7-9 firmware), open Android Home Settings on th
 
 Verify with `./scripts/bikestudio-ctl [-s <serial>] --json doctor` that `"default_home"` starts with `io.github.jimbasilio.bikestudio/`.
 
-Then have the rider press **Home** and confirm Bike Studio's normal screen appears (not **Bike Studio Safe Mode**, not Peloton, not a "which app?" chooser). Peloton's *"subscription … cancelled"* banner may still float over Bike Studio until `protect` runs in Step 6 — that's expected. If Bike Studio itself doesn't open, stop and fix that before going further: Peloton stays on until Bike Studio works.
+Then have the rider press **Home** and confirm Bike Studio's normal screen appears (not **Bike Studio Safe Mode**, not Peloton, not a "which app?" chooser). On first launch, Bike Studio also shows a one-time **Share usage metrics?** question (off by default) — let the rider tap **Share usage metrics** or **No thanks** themselves (never tap it for them). Peloton's *"subscription … cancelled"* banner may still float over Bike Studio until `protect` runs in Step 6 — that's expected. If Bike Studio itself doesn't open, stop and fix that before going further: Peloton stays on until Bike Studio works.
 
 ---
 

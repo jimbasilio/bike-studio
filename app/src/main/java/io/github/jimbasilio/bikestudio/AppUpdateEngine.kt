@@ -23,6 +23,12 @@ enum class UpdateGroup {
     OTHER,
 }
 
+enum class UpdateErrorKind(val metricValue: String) {
+    RATE_LIMIT("rate_limit"),
+    NETWORK("network"),
+    SERVER("server"),
+}
+
 data class TrackedApp(
     val packageName: String,
     val displayName: String,
@@ -69,6 +75,7 @@ data class AppUpdateStatus(
     val latestRelease: ReleaseInfo?,
     val newerReleases: List<ReleaseInfo>,
     val error: String? = null,
+    val errorKind: UpdateErrorKind? = null,
     val isInstalled: Boolean = true,
     val isUnsupported: Boolean = false,
 ) {
@@ -720,7 +727,10 @@ object AppUpdateEngine {
                 val cached = prefs.cachedReleasesJson(app.repo)
                 if (cached != null) {
                     val releases = parseAppFeed(app, cached, includePrereleases, supportedAbis, installedAbi)
-                    results.add(evaluateApp(app, installedVersion, installedCode, releases, isInstalled).copy(error = fetch.error))
+                    results.add(
+                        evaluateApp(app, installedVersion, installedCode, releases, isInstalled)
+                            .copy(error = fetch.error, errorKind = fetch.errorKind),
+                    )
                 } else {
                     results.add(
                         AppUpdateStatus(
@@ -730,6 +740,7 @@ object AppUpdateEngine {
                             latestRelease = null,
                             newerReleases = emptyList(),
                             error = fetch.error,
+                            errorKind = fetch.errorKind,
                             isInstalled = isInstalled,
                         ),
                     )
@@ -747,6 +758,7 @@ object AppUpdateEngine {
                             latestRelease = null,
                             newerReleases = emptyList(),
                             error = "Could not read release list",
+                            errorKind = UpdateErrorKind.SERVER,
                             isInstalled = isInstalled,
                         ),
                     )
@@ -910,7 +922,11 @@ object AppUpdateEngine {
                 .thenBy { it.app.displayName.lowercase() },
         )
 
-    private data class FetchResult(val json: String? = null, val error: String? = null)
+    private data class FetchResult(
+        val json: String? = null,
+        val error: String? = null,
+        val errorKind: UpdateErrorKind? = null,
+    )
 
     private fun requestReleases(apiUrl: String): FetchResult {
         var conn: HttpURLConnection? = null
@@ -924,11 +940,20 @@ object AppUpdateEngine {
             when (conn.responseCode) {
                 HttpURLConnection.HTTP_OK ->
                     FetchResult(json = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() })
-                403, 429 -> FetchResult(error = "The download server is busy. Please try again in a few minutes.")
-                else -> FetchResult(error = "Couldn't reach the download server. Please try again.")
+                403, 429 -> FetchResult(
+                    error = "The download server is busy. Please try again in a few minutes.",
+                    errorKind = UpdateErrorKind.RATE_LIMIT,
+                )
+                else -> FetchResult(
+                    error = "Couldn't reach the download server. Please try again.",
+                    errorKind = UpdateErrorKind.SERVER,
+                )
             }
         } catch (_: Exception) {
-            FetchResult(error = "No internet connection. Check Wi-Fi and try again.")
+            FetchResult(
+                error = "No internet connection. Check Wi-Fi and try again.",
+                errorKind = UpdateErrorKind.NETWORK,
+            )
         } finally {
             conn?.disconnect()
         }
@@ -960,11 +985,20 @@ object AppUpdateEngine {
                     // Repo not published yet (e.g. local dev fork before first release)
                     FetchResult(json = "[]")
                 }
-                403 -> FetchResult(error = "Update server is busy — please try again in a few minutes")
-                else -> FetchResult(error = "Couldn't reach the update server — please try again")
+                403, 429 -> FetchResult(
+                    error = "Update server is busy — please try again in a few minutes",
+                    errorKind = UpdateErrorKind.RATE_LIMIT,
+                )
+                else -> FetchResult(
+                    error = "Couldn't reach the update server — please try again",
+                    errorKind = UpdateErrorKind.SERVER,
+                )
             }
         } catch (_: Exception) {
-            FetchResult(error = "No internet connection — check Wi-Fi and tap Refresh")
+            FetchResult(
+                error = "No internet connection — check Wi-Fi and tap Refresh",
+                errorKind = UpdateErrorKind.NETWORK,
+            )
         } finally {
             conn?.disconnect()
         }
@@ -993,11 +1027,20 @@ object AppUpdateEngine {
                     FetchResult(json = prefs.cachedReleasesJson(cacheKey) ?: "{}")
                 HttpURLConnection.HTTP_NOT_FOUND ->
                     FetchResult(json = "{}")
-                403, 429 -> FetchResult(error = "Update server is busy — please try again in a few minutes")
-                else -> FetchResult(error = "Couldn't reach the update server — please try again")
+                403, 429 -> FetchResult(
+                    error = "Update server is busy — please try again in a few minutes",
+                    errorKind = UpdateErrorKind.RATE_LIMIT,
+                )
+                else -> FetchResult(
+                    error = "Couldn't reach the update server — please try again",
+                    errorKind = UpdateErrorKind.SERVER,
+                )
             }
         } catch (_: Exception) {
-            FetchResult(error = "No internet connection — check Wi-Fi and tap Refresh")
+            FetchResult(
+                error = "No internet connection — check Wi-Fi and tap Refresh",
+                errorKind = UpdateErrorKind.NETWORK,
+            )
         } finally {
             conn?.disconnect()
         }

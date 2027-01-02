@@ -84,6 +84,7 @@ class StudioActivity : Activity() {
     private var checkingUpdates = false
     private var updateDialog: UpdateDialogController? = null
     private var allAppsOverlay: StudioDialogs.AllAppsHandle? = null
+    private var telemetryConsentDialog: android.app.Dialog? = null
     private var reopenRestoreOnResume = false
     private var audioRegistered = false
     private var pkgReceiverRegistered = false
@@ -116,9 +117,26 @@ class StudioActivity : Activity() {
             context = this,
             prefs = prefs,
             onStateChanged = { progress ->
-                if (progress is InstallProgress.Succeeded) {
-                    refreshState()
-                    refreshCachedUpdates()
+                when (progress) {
+                    is InstallProgress.Succeeded -> {
+                        StudioAnalytics.trackAppInstall(
+                            this,
+                            progress.packageName,
+                            isUpdate = progress.isUpdate,
+                            result = "succeeded",
+                        )
+                        refreshState()
+                        refreshCachedUpdates()
+                    }
+                    is InstallProgress.Failed -> {
+                        StudioAnalytics.trackAppInstall(
+                            this,
+                            progress.packageName,
+                            isUpdate = progress.isUpdate,
+                            result = if (progress.cancelled) "cancelled" else "failed",
+                        )
+                    }
+                    else -> {}
                 }
                 renderUpdatesUi()
                 musicUi?.installChanged()
@@ -136,6 +154,7 @@ class StudioActivity : Activity() {
 
         if (prefs.recordLaunchAndCheckSafeMode()) {
             renderSafeMode()
+            StudioAnalytics.trackSafeModeEntered(this, "crash_loop")
             return
         }
 
@@ -144,6 +163,7 @@ class StudioActivity : Activity() {
             refreshState()
             refreshCachedUpdates()
             prefs.markLaunchHealthy()
+            StudioAnalytics.init(this)
             if (!SelfUpdateReceiver.isFreshPendingSelfUpdate(
                     prefs.pendingSelfUpdateNonce,
                     prefs.pendingSelfUpdateTimestampMs,
@@ -155,6 +175,7 @@ class StudioActivity : Activity() {
             handleSelfInstallIntent(intent, fromColdStart = true)
         } catch (ex: Exception) {
             renderSafeMode(ex.message)
+            StudioAnalytics.trackSafeModeEntered(this, "startup_error")
         }
     }
 
@@ -240,12 +261,14 @@ class StudioActivity : Activity() {
             pkgReceiverRegistered = true
         }
         SelfUpdateReceiver.cancelUpdateNotification(this)
+        val completedSelfVersion = prefs.consumeCompletedSelfUpdateVersion()
+        if (completedSelfVersion != null) {
+            UpdateApkProvider.cleanupStagedSelfUpdates(this)
+            Toast.makeText(this, SelfUpdateReceiver.formatNotificationTitle(completedSelfVersion), Toast.LENGTH_LONG).show()
+            StudioAnalytics.trackAppInstall(this, packageName, isUpdate = true, result = "succeeded")
+        }
         if (apkInstaller.clearSelfUpdateHandoffOnResume()) {
             UpdateApkProvider.cleanupStagedSelfUpdates(this)
-        }
-        prefs.consumeCompletedSelfUpdateVersion()?.let { updatedVer ->
-            UpdateApkProvider.cleanupStagedSelfUpdates(this)
-            Toast.makeText(this, SelfUpdateReceiver.formatNotificationTitle(updatedVer), Toast.LENGTH_LONG).show()
         }
         refreshState()
         updateHeadphones()
@@ -253,10 +276,11 @@ class StudioActivity : Activity() {
         refreshCachedUpdates()
         maybeAutoCheckUpdates()
         renderUpdatesUi()
+        reportSessionStartIfReady()
         if (reopenRestoreOnResume) {
             reopenRestoreOnResume = false
             healthReport?.let { openBikeHealth(it, focusReturnToStock = true) }
-        } else {
+        } else if (!maybeShowTelemetryConsent()) {
             musicUi?.maybeOfferSetup()
         }
     }
@@ -292,6 +316,8 @@ class StudioActivity : Activity() {
         }
         updateDialog?.dialog?.dismiss()
         updateDialog = null
+        telemetryConsentDialog?.dismiss()
+        telemetryConsentDialog = null
         allAppsOverlay?.dismiss(false)
         allAppsOverlay = null
         apkInstaller.shutdown()
@@ -1126,6 +1152,7 @@ class StudioActivity : Activity() {
                     StudioTheme.bindTouch(this, hero, 30) {
                         val intent = AppCatalog.launchIntent(packageManager, app)
                         if (intent != null) {
+                            StudioAnalytics.trackHeroLaunched(this, app)
                             openIntent(intent, app.label)
                         } else {
                             Toast.makeText(this, "${app.label} couldn't open", Toast.LENGTH_SHORT).show()
@@ -1449,12 +1476,65 @@ class StudioActivity : Activity() {
         }
     }
 
+    private fun reportSessionStartIfReady() {
+        val report = healthReport ?: return
+        StudioAnalytics.onHomeResumed(
+            context = this,
+            report = report,
+            homeConfig = currentHomeConfig(),
+            appearance = prefs.homeAppearance,
+            includeBetaUpdates = prefs.includeBetaUpdates,
+        )
+    }
+
+    private fun maybeShowTelemetryConsent(): Boolean {
+        if (rootPage == null) return false
+        if (prefs.telemetryConsent != TelemetryConsent.UNASKED) return false
+        if (editState != EditState.None) return false
+        if (telemetryConsentDialog?.isShowing == true) return true
+        if (updateDialog?.dialog?.isShowing == true || allAppsOverlay?.isOpen() == true) return false
+        telemetryConsentDialog = StudioDialogs.showTelemetryConsent(
+            activity = this,
+            onShare = {
+                telemetryConsentDialog = null
+                prefs.telemetryConsent = TelemetryConsent.GRANTED
+                StudioAnalytics.setConsent(true)
+                reportSessionStartIfReady()
+                StudioAnalytics.trackTelemetryEnabled(this, "first_run")
+            },
+            onDecline = {
+                telemetryConsentDialog = null
+                prefs.telemetryConsent = TelemetryConsent.DECLINED
+                StudioAnalytics.setConsent(false)
+            },
+            onShowWhatsCollected = {
+                StudioDialogs.showTelemetryInfo(this)
+            },
+        )
+        return true
+    }
+
     private fun openBikeHealth(report: BikeHealthReport, focusReturnToStock: Boolean) {
         StudioDialogs.showBikeHealth(
             activity = this,
             report = report,
             preferredOpenRide = prefs.preferredOpenRide,
             focusReturnToStock = focusReturnToStock,
+            telemetryEnabled = prefs.telemetryEnabled,
+            onToggleTelemetry = { enabled ->
+                if (enabled) {
+                    prefs.telemetryConsent = TelemetryConsent.GRANTED
+                    StudioAnalytics.setConsent(true)
+                    reportSessionStartIfReady()
+                    StudioAnalytics.trackTelemetryEnabled(this, "bike_status")
+                } else {
+                    prefs.telemetryConsent = TelemetryConsent.DECLINED
+                    StudioAnalytics.setConsent(false)
+                }
+            },
+            onShowTelemetryInfo = {
+                StudioDialogs.showTelemetryInfo(this)
+            },
             onOpenHomeSettings = {
                 openIntent(Intent(Settings.ACTION_HOME_SETTINGS), "Home screen settings")
             },
@@ -1522,7 +1602,7 @@ class StudioActivity : Activity() {
         }
     }
 
-    private fun triggerUpdateCheck() {
+    private fun triggerUpdateCheck(manual: Boolean = false) {
         if (checkingUpdates) return
         val startedWithBetas = prefs.includeBetaUpdates
         checkingUpdates = true
@@ -1538,6 +1618,11 @@ class StudioActivity : Activity() {
                     // Beta toggle changed while check was in flight; re-evaluate cached raw releases immediately.
                     reloadCachedPreservingErrors(fresh)
                 }
+                if (manual) {
+                    StudioAnalytics.classifyUpdateErrorKind(fresh.mapNotNull { it.errorKind })?.let { reason ->
+                        StudioAnalytics.trackUpdateCheckFailed(this, reason)
+                    }
+                }
                 renderUpdatesUi()
             }
         }
@@ -1550,7 +1635,7 @@ class StudioActivity : Activity() {
             prefs = prefs,
             onCheckNow = {
                 apkInstaller.clearTerminalState()
-                triggerUpdateCheck()
+                triggerUpdateCheck(manual = true)
             },
             onSelectOpenRideVariant = { variant ->
                 prefs.preferredOpenRide = variant
