@@ -523,6 +523,7 @@ object StudioDialogs {
         onOpenStorageSettings: () -> Unit,
         onOpenAfferFreeInfo: () -> Unit = {},
         onOpenUpdates: () -> Unit = {},
+        onOpenGetApps: () -> Unit = {},
     ) {
         val title = if (focusReturnToStock) "Restore Peloton" else "Bike Status"
         val subtitle = if (focusReturnToStock) {
@@ -653,7 +654,7 @@ object StudioDialogs {
                                 } else {
                                     "OpenRide"
                                 }
-                            null -> "Not installed (install in Updates)"
+                            null -> "Not installed (install in Get Apps)"
                         },
                         if (activeOpenRide != null) StudioTheme.LAVENDER else StudioTheme.MUTED,
                     ),
@@ -728,6 +729,7 @@ object StudioDialogs {
                                 DiagnosticAction.OPEN_AFFERFREE_INFO -> onOpenAfferFreeInfo()
                                 DiagnosticAction.OPEN_STORAGE_SETTINGS -> onOpenStorageSettings()
                                 DiagnosticAction.OPEN_UPDATES -> onOpenUpdates()
+                                DiagnosticAction.OPEN_GET_APPS -> onOpenGetApps()
                             }
                         }
                         fCard.addView(
@@ -791,7 +793,7 @@ object StudioDialogs {
                     if (!readiness.ready && !readiness.unsupported) {
                         StudioTheme.bindTouch(activity, gCard, 16) {
                             dialog.dismiss()
-                            onOpenUpdates()
+                            onOpenGetApps()
                         }
                     }
                     goalsRow.addView(
@@ -1747,7 +1749,13 @@ object StudioDialogs {
      */
     /** Plain steps for a rider's first trip into Aurora Store, whose own setup is easy to get lost in. */
     /** @param appName the music app Aurora will open to, or null when the rider will search for one. */
-    fun showAuroraGuide(activity: Activity, forMusic: Boolean, appName: String? = null, onOpen: () -> Unit): Dialog =
+    fun showAuroraGuide(
+        activity: Activity,
+        forMusic: Boolean,
+        appName: String? = null,
+        paidApp: Boolean = false,
+        onOpen: () -> Unit,
+    ): Dialog =
         createModal(
             activity,
             when {
@@ -1759,17 +1767,22 @@ object StudioDialogs {
             0.56f,
             compact = true,
         ) { dialog, body ->
+            val signInStep = if (paidApp) {
+                "This is a paid app: buy it on Google Play, then sign in to Aurora Store with the Google account that owns it (if you're signed in anonymously, sign out first). Note that Aurora is an unofficial client."
+            } else {
+                "Choose Anonymous to log in. If you see an error, tap Anonymous again."
+            }
             val steps = listOf(
                 "First time only: tap Next, then Grant beside Installer permission. Turn on the switch, then tap the back arrow at the bottom. Android's warning is normal.",
                 "Tap Grant beside External storage access, then Allow. Tap Finish.",
-                "Choose Anonymous to log in. If you see an error, tap Anonymous again.",
+                signInStep,
                 when {
                     appName != null -> "On the $appName page, tap Install, wait, then tap Install again when Android asks. If Aurora shows its front page instead, press Home and choose $appName again."
                     forMusic -> "Search for your music app. Tap Install, wait, then tap Install again when Android asks."
                     else -> "Search for the app you want. Tap Install, wait, then tap Install again when Android asks."
                 },
                 when {
-                    appName != null -> "Press Home. Bike Studio will help you finish. Aurora may still say Install; that's fine."
+                    appName != null && forMusic -> "Press Home. Bike Studio will help you finish. Aurora may still say Install; that's fine."
                     forMusic -> "Press Home, tap Music, and pick your app to sign in. Aurora may still say Install; that's fine."
                     else -> "Press Home and find your app in All Apps. Aurora may still say Install; that's fine."
                 },
@@ -1798,188 +1811,6 @@ object StudioDialogs {
                 topMargin = StudioTheme.dp(activity, 6)
             })
         }
-
-    fun showGetAppsSheet(
-        activity: Activity,
-        stores: List<InstalledApp>,
-        onLaunchStore: (InstalledApp) -> Unit,
-    ): Dialog {
-        val dialog = Dialog(activity)
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
-
-        val root = StudioTheme.column(activity).apply {
-            background = StudioTheme.surface(
-                activity,
-                StudioTheme.MODAL_BG,
-                StudioTheme.BG_BOT,
-                StudioTheme.MODAL_STROKE,
-                26,
-                strokeDp = 2,
-            )
-            setPadding(
-                StudioTheme.dp(activity, 34),
-                StudioTheme.dp(activity, 28),
-                StudioTheme.dp(activity, 34),
-                StudioTheme.dp(activity, 28),
-            )
-        }
-
-        val hasStores = stores.isNotEmpty()
-        val header = StudioTheme.row(activity)
-        val titleCol = StudioTheme.column(activity)
-        titleCol.addView(
-            StudioTheme.label(
-                activity,
-                if (hasStores) "Get & Update Apps" else "Get Streaming & Music Apps",
-                28f,
-                StudioTheme.WHITE,
-                bold = true,
-            ),
-        )
-        titleCol.addView(
-            StudioTheme.label(
-                activity,
-                if (hasStores) {
-                    "Choose where to browse or update streaming and music apps."
-                } else {
-                    "No app store is installed on this bike yet."
-                },
-                16f,
-                StudioTheme.MUTED,
-            ).apply { setPadding(0, StudioTheme.dp(activity, 4), 0, 0) },
-        )
-        header.addView(titleCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-
-        val closeBtn = StudioTheme.label(activity, "Done", 18f, StudioTheme.INK, bold = true).apply {
-            gravity = Gravity.CENTER
-            background = StudioTheme.surface(activity, StudioTheme.YELLOW, StudioTheme.YELLOW, StudioTheme.YELLOW, 16)
-            setPadding(StudioTheme.dp(activity, 24), 0, StudioTheme.dp(activity, 24), 0)
-        }
-        StudioTheme.bindTouch(activity, closeBtn, 16) { dialog.dismiss() }
-        header.addView(closeBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(activity, 52)))
-        root.addView(header)
-
-        val body = StudioTheme.column(activity).apply {
-            setPadding(0, StudioTheme.dp(activity, 22), 0, 0)
-        }
-
-        if (hasStores) {
-            stores.forEachIndexed { idx, store ->
-                val row = StudioTheme.row(activity).apply {
-                    background = StudioTheme.surface(
-                        activity,
-                        StudioTheme.CARD_TOP,
-                        StudioTheme.CARD_BOT,
-                        StudioTheme.CARD_STROKE,
-                        18,
-                    )
-                    setPadding(
-                        StudioTheme.dp(activity, 20),
-                        StudioTheme.dp(activity, 16),
-                        StudioTheme.dp(activity, 22),
-                        StudioTheme.dp(activity, 16),
-                    )
-                }
-                val iconPx = StudioTheme.dp(activity, 48)
-                row.addView(
-                    appIcon(activity, store, 12),
-                    LinearLayout.LayoutParams(iconPx, iconPx).apply {
-                        rightMargin = StudioTheme.dp(activity, 18)
-                    },
-                )
-                val infoCol = StudioTheme.column(activity)
-                infoCol.addView(StudioTheme.label(activity, store.label, 20f, StudioTheme.WHITE, bold = true))
-                infoCol.addView(
-                    StudioTheme.label(activity, AppCatalog.appStoreDescription(store.packageName), 15f, StudioTheme.SUBTITLE).apply {
-                        setPadding(0, StudioTheme.dp(activity, 3), 0, 0)
-                    },
-                )
-                row.addView(infoCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                row.addView(
-                    StudioTheme.label(activity, "Open", 16f, StudioTheme.CYAN, bold = true).apply {
-                        setLabelIcon(R.drawable.ic_arrow_right, atEnd = true)
-                        setPadding(StudioTheme.dp(activity, 16), 0, 0, 0)
-                    },
-                )
-                StudioTheme.bindTouch(activity, row, 18) {
-                    dialog.dismiss()
-                    onLaunchStore(store)
-                }
-                body.addView(
-                    row,
-                    LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                        if (idx > 0) topMargin = StudioTheme.dp(activity, 12)
-                    },
-                )
-            }
-            body.addView(
-                StudioTheme.label(
-                    activity,
-                    "Tip: Press the Peloton Home button anytime to return to Bike Studio.",
-                    14f,
-                    StudioTheme.MUTED,
-                ).apply { setPadding(0, StudioTheme.dp(activity, 16), 0, 0) },
-            )
-        } else {
-            val card = StudioTheme.column(activity).apply {
-                background = StudioTheme.surface(
-                    activity,
-                    StudioTheme.CARD_TOP,
-                    StudioTheme.CARD_BOT,
-                    StudioTheme.CARD_STROKE,
-                    18,
-                )
-                setPadding(
-                    StudioTheme.dp(activity, 22),
-                    StudioTheme.dp(activity, 20),
-                    StudioTheme.dp(activity, 22),
-                    StudioTheme.dp(activity, 20),
-                )
-            }
-            card.addView(
-                StudioTheme.label(
-                    activity,
-                    "Ride apps update right inside Bike Studio.",
-                    17f,
-                    StudioTheme.WHITE,
-                    bold = true,
-                ),
-            )
-            card.addView(
-                StudioTheme.label(
-                    activity,
-                    "For Netflix, Spotify, or Prime Video, add Aurora Store from your computer. Once it's installed, tapping Get Apps will open it right here. For YouTube, add SmartTube from your computer. For YouTube Music, tap Music on Home.",
-                    15f,
-                    StudioTheme.SUBTITLE,
-                ).apply { setPadding(0, StudioTheme.dp(activity, 8), 0, 0) },
-            )
-            body.addView(card)
-            body.addView(
-                StudioTheme.label(
-                    activity,
-                    "Any app you install on this bike appears automatically in All Apps.",
-                    14f,
-                    StudioTheme.MUTED,
-                ).apply { setPadding(0, StudioTheme.dp(activity, 14), 0, 0) },
-            )
-        }
-
-        root.addView(body)
-
-        dialog.setContentView(root)
-        dialog.window?.apply {
-            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            val dm = activity.resources.displayMetrics
-            setLayout(
-                (dm.widthPixels * 0.64f).toInt(),
-                WindowManager.LayoutParams.WRAP_CONTENT,
-            )
-            addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            setDimAmount(0.68f)
-        }
-        dialog.show()
-        return dialog
-    }
 
     /**
      * One-time opt-in usage-metrics prompt. Pressing Back counts as "No thanks" so Bike Studio

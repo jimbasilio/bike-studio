@@ -846,4 +846,71 @@ class AppUpdateEngineTest {
             )
         }
     }
+
+    @Test
+    fun formatPackageSizeHandlesExactApproximateAndGbBoundaries() {
+        val mb = AppUpdateEngine.BYTES_PER_MB
+        assertNull(AppUpdateEngine.formatPackageSize(0L))
+        assertNull(AppUpdateEngine.formatPackageSize(-100L))
+        assertEquals("< 1 MB", AppUpdateEngine.formatPackageSize(762_000L))
+        assertEquals("1 MB", AppUpdateEngine.formatPackageSize(mb))
+        assertEquals("3 MB", AppUpdateEngine.formatPackageSize(3L * mb))
+        assertEquals("98 MB", AppUpdateEngine.formatPackageSize((98.2 * mb).toLong()))
+        assertEquals("154 MB", AppUpdateEngine.formatPackageSize((153.7 * mb).toLong()))
+        // Rounds before selecting GB so 1023.6 MiB renders as 1.0 GB instead of 1024 MB
+        assertEquals("1.0 GB", AppUpdateEngine.formatPackageSize((1023.6 * mb).toLong()))
+        assertEquals("1.5 GB", AppUpdateEngine.formatPackageSize((1536.0 * mb).toLong()))
+
+        // Catalog approximate fallback when exact bytes are unavailable (e.g. Get Apps / F-Droid)
+        assertEquals("~9 MB", AppUpdateEngine.formatPackageSize(0L, approxSizeMb = 9))
+        assertEquals("~154 MB", AppUpdateEngine.formatPackageSize(0L, approxSizeMb = 154))
+        assertEquals("~1.0 GB", AppUpdateEngine.formatPackageSize(0L, approxSizeMb = 1024))
+        // Exact bytes always win over approximate catalog size
+        assertEquals("100 MB", AppUpdateEngine.formatPackageSize(100L * mb, approxSizeMb = 98))
+    }
+
+    @Test
+    fun formatBatchDownloadSizeCombinesExactApproxAndUnknownUpdates() {
+        val mb = AppUpdateEngine.BYTES_PER_MB
+        val openRide = AppUpdateEngine.defaultTrackedApps.first { it.id == "openride" }
+        val grupetto = AppUpdateEngine.defaultTrackedApps.first { it.id == "grupetto" }
+        val aurora = AppUpdateEngine.defaultTrackedApps.first { it.id == "aurora_store" }
+        val unknownApp = grupetto.copy(id = "unknown", approxSizeMb = 0)
+
+        fun updateStatus(app: TrackedApp, sizeBytes: Long): AppUpdateStatus {
+            val rel = ReleaseInfo("v2.0.0", "v2.0.0", "2027-01-01", "", false, "a.apk", "https://github.com/o/r/a.apk", sizeBytes)
+            return AppUpdateStatus(app, "1.0.0", 1L, rel, listOf(rel), isInstalled = true)
+        }
+
+        // Exact sizes only
+        assertEquals(
+            "101 MB",
+            AppUpdateEngine.formatBatchDownloadSize(
+                listOf(updateStatus(openRide, 98L * mb), updateStatus(grupetto, 3L * mb)),
+            ),
+        )
+        // Mixed exact + catalog approx (F-Droid Aurora Store with apkSizeBytes == 0)
+        assertEquals(
+            "~107 MB",
+            AppUpdateEngine.formatBatchDownloadSize(
+                listOf(updateStatus(openRide, 98L * mb), updateStatus(aurora, 0L)),
+            ),
+        )
+        // Mixed exact + completely unknown appends + (without redundant ~)
+        assertEquals(
+            "98 MB+",
+            AppUpdateEngine.formatBatchDownloadSize(
+                listOf(updateStatus(openRide, 98L * mb), updateStatus(unknownApp, 0L)),
+            ),
+        )
+        // All unknown returns null cleanly
+        assertNull(
+            AppUpdateEngine.formatBatchDownloadSize(
+                listOf(updateStatus(unknownApp, 0L)),
+            ),
+        )
+        // Up-to-date apps are ignored
+        val upToDate = AppUpdateStatus(openRide, "2.0.0", 2L, null, emptyList(), isInstalled = true)
+        assertNull(AppUpdateEngine.formatBatchDownloadSize(listOf(upToDate)))
+    }
 }

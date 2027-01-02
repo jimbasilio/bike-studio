@@ -107,18 +107,26 @@ If it doesn't connect, don't get stuck on it: the computer and bike may be on di
 
 **Rules for the interview:** Ask **one question at a time**, offer a clear default on every question, skip questions that don't apply, and avoid Android jargon (`API level`, `APK`, `sideload`, `ADB`, `/data`, `Hero`). If the user says **"Just give me the standard setup"**, skip the watch follow-up and still ask **Q2 (music)**, then go to **Q5 (Plan & Approval)** with the recommended defaults for their tablet.
 
-### Q1: "How would you like to ride?"
+### Q1: "What do you want on the bike's screen while you ride?"
 
 Adapt the choices based on `openride_compatible` so riders on Android 7-9 are never shown duplicate options:
 
 - **If `openride_compatible` is `true` (Android 10+):**
-  - **Standard *(Recommended)*:** **Bike Studio** + **OpenRide** *(free classes, live numbers, and floating numbers over Netflix and other apps)*.
-  - **Minimal:** Just **Bike Studio** *(you can install OpenRide anytime later right on the bike via **Updates**)*.
+  - **Free guided classes *(Recommended)*:** **Bike Studio** + **OpenRide** *(free classes, live numbers, and floating numbers over Netflix and other apps)*.
+  - **Just shows & live numbers:** **Bike Studio** + **OpenRide** *(for floating numbers over Netflix/YouTube)* — or **Grupetto** if they want a lighter metrics-only bar.
+  - **Stream Zwift, Rouvy, or MyWhoosh from a PC:** **Bike Studio** + **Moonlight** + **Grupetto** *(streams your PC onto the bike screen while Grupetto sends the bike's live power and cadence)*.
+  - **Minimal:** Just **Bike Studio** *(you can install OpenRide, Aurora Store, Grupetto, Moonlight, SmartTube, Metrolist, or SmartSpin2k anytime later right on the bike via **Get Apps**)*.
 - **If `openride_compatible` is `false` (Android 7-9):**
   - **Standard *(Recommended for Android 7-9)*:** **Bike Studio** + **Grupetto** *(live floating numbers over any app; note calmly that OpenRide requires Android 10+)*.
-  - **Minimal:** Just **Bike Studio** *(you can install Grupetto anytime later right on the bike via **Updates**)*.
+  - **Stream Zwift, Rouvy, or MyWhoosh from a PC:** **Bike Studio** + **Moonlight** + **Grupetto**.
+  - **Minimal:** Just **Bike Studio** *(you can install Grupetto and other essentials anytime later right on the bike via **Get Apps**)*.
 
-If they chose Standard on Android 10+, ask one follow-up: *"Do you want an Apple Watch, another sports watch or a bike computer to record your power and cadence, or do you ride in Zwift?"* Default: *No*. If **Yes**, add **Grupetto** and say why: *"Grupetto is a free app that connects your bike to other devices, so your watch can record your power and cadence, or pedaling can move your rider in Zwift."* Mention only what they have. **For an Apple Watch, say before installing that Grupetto alone isn't enough,** and go through the options in `docs/USING.md` ("Connect an Apple Watch"). Don't present Bike Studio Watch as an easy install: it isn't in the App Store, needs a Mac with Xcode, and has to be reinstalled every 7 days with a free Apple account. A Bluetooth heart-rate strap alone doesn't need it: it pairs right in OpenRide.
+### Q1B: "Do you connect another device or hardware mod?"
+Skip if they chose Minimal and said "just the basics". Ask one short question with default *No*:
+*"Do you connect Zwift, Rouvy or MyWhoosh on an iPad, Apple TV or PC, record rides on an Apple Watch or sports watch, or use a SmartSpin2k or QZ?"*
+- **Zwift / Rouvy / MyWhoosh on another device, sports watch, or bike computer:** Add **Grupetto** (if not already in the plan) and explain: *"Grupetto is a free app that connects your bike to other devices, so your watch can record your power and cadence, or pedaling can move your rider in Zwift."* Mention only what they have. **For an Apple Watch, say before installing that Grupetto alone isn't enough,** and go through the options in `docs/USING.md` ("Connect an Apple Watch"). Don't present Bike Studio Watch as an easy install: it isn't in the App Store, needs a Mac with Xcode, and has to be reinstalled every 7 days with a free Apple account. A Bluetooth heart-rate strap alone doesn't need Grupetto: it pairs right in OpenRide.
+- **SmartSpin2k hardware motor:** Add **SmartSpin2k** (`doudar/SS2kConfigApp`, ~160 MB — check storage headroom!) plus **Grupetto** if they also broadcast to another device.
+- **QZ (qdomyos-zwift):** Route through **Aurora Store** (QZ is a paid Play Store app; do not install GitHub debug nightlies). Note plainly: if they also install Grupetto, only run one trainer bridge at a time so Zwift and watches don't see two bikes.
 
 *(Note on **AfferFree**: keep AfferFree conditional and troubleshooting-only, aligned with `docs/HELP.md`. OpenRide and Grupetto both have AfferFree's sensor reader built in, so most bikes don't need the separate app. Do not offer or install AfferFree proactively during Day-0 setup from `doctor` alone; only mention or install it if the rider reports missing numbers / sensor dropouts or Bike Status flags a sensor-sharing warning. Note that Bike Studio's **Updates** only lists AfferFree if it is already installed or if Bike Status detects an older OpenRide sharing sensors with Grupetto.)*
 
@@ -163,6 +171,8 @@ Wait for an explicit **Yes** before proceeding.
 | **Bike Studio** | `https://github.com/jimbasilio/bike-studio/releases` (`bike-studio-<version>.apk` + `.apk.sha256`) | `minSdk 24` (Android 7+). Always the signed release: a local debug build can't take on-bike updates. |
 | **OpenRide** | `https://github.com/digitalducktape/OpenRide/releases` (`openride-real-*.apk`) | `minSdk 29` (Android 10+) |
 | **Grupetto** | `https://github.com/doudar/grupetto/releases` (`grupetto-*.apk`) | `minSdk 21` (Android 5+); connects a watch, bike computer or Zwift, or shows live numbers where OpenRide can't run |
+| **Moonlight** *(optional)* | `https://github.com/moonlight-stream/moonlight-android/releases` (`app-nonRoot-release.apk`) | `minSdk 21`; streams Zwift, Rouvy, or your PC onto the bike screen |
+| **SmartSpin2k** *(optional)* | `https://github.com/doudar/SS2kConfigApp/releases` (`ss2kconfigapp-*.apk`) | `minSdk 24`; control & ERG workouts for SmartSpin2k hardware (~160 MB, verify storage headroom) |
 | **AfferFree** *(troubleshooting-only)* | `https://github.com/doudar/AfferFree/releases` (`AfferFree-*.apk`) | `minSdk 26` (Android 8+); install only if sensor issues or Bike Status require it |
 | **Aurora Store** *(optional)* | Official F-Droid (`https://f-droid.org/packages/com.aurora.store/`) or AuroraOSS release | Everyday streaming & music apps (`minSdk 21`) |
 | **Obtainium** *(optional)* | `https://github.com/ImranR98/Obtainium/releases` | On-bike GitHub updater (`minSdk 26`) |
@@ -173,6 +183,12 @@ Wait for an explicit **Yes** before proceeding.
 **Order matters:** install **Bike Studio first**, then do **Step 5** (set it as Home and check it opens) before installing anything else. Later steps send the rider to Bike Studio's Home screen.
 
 Install each approved APK with `adb [-s <serial>] install -r downloads/<apk>`, after checking its SHA-256 (Guardrails). For Bike Studio on a Mac: `cd downloads && shasum -a 256 -c bike-studio-<version>.apk.sha256 && cd ..`. Recheck free space after every install.
+
+### If they chose PC streaming (Moonlight + Grupetto): finish pairing before calling it ready
+Installing Moonlight on the bike alone won't stream until the PC has host software paired with it:
+1. **Host on the PC:** Have the rider install and start **Sunshine** (`https://github.com/LizardByte/Sunshine/releases`) on their Windows/Mac/Linux PC, on the same home Wi-Fi/LAN as the bike.
+2. **Pair Moonlight:** Open **Moonlight** on the bike, tap their PC (or tap **+** to type the PC's local IP if it isn't discovered automatically), and read the 4-digit PIN Moonlight displays. Have them enter that PIN in Sunshine's web UI on the PC (`https://localhost:47990`).
+3. **Verify:** Launch a quick test stream to confirm video appears on the bike screen, and confirm **Grupetto** is broadcasting power/cadence before calling the setup ready to ride.
 
 ### If Aurora Store was installed: finish it with the rider
 Aurora Store is only the shop. Don't leave the rider alone with it: stay with them, one step per message, until the apps they named in Q2 and Q3 are installed and signed in. Wait for them to say each step is done.
@@ -272,7 +288,7 @@ Lead with a concise **Your First Ride** sequence tailored to what you actually i
 ### Expected top-bar status pill (match the rider's actual plan & final `doctor` output, in priority order)
 1. **Critical storage (`<500 MB` free):** red **`Storage critical`** pill (prevented by the 500 MB safety floor; if ever reached, free space before finishing).
 2. **Default Home not set:** red **`Finish setup`** pill (resolve in Step 5 before finishing).
-3. **Minimal setup** *(neither OpenRide nor Grupetto installed yet)*: tell them to expect a yellow **`Add a riding app`** pill, and reassure them this is normal until they install a riding app from **Updates** (or if they prefer using their own riding app).
+3. **Minimal setup** *(neither OpenRide nor Grupetto installed yet)*: tell them to expect a yellow **`Add a riding app`** pill, and reassure them this is normal until they install a riding app from **Get Apps** (or if they prefer using their own riding app).
 4. **Low storage (`500-599 MB` free):** tell them to expect a yellow **`Low storage`** pill (tapping it opens Bike Status; tap the **Storage** card there if they want to free extra headroom). Once storage has dropped low, the warning stays until free space climbs back to **650 MB**, so a rider at 600-649 MB can still see **`Low storage`**.
 5. **Sleep/wake protection skipped in Q4** *(with OpenRide or Grupetto installed and enough free space that no storage warning shows)*: tell them to expect a yellow **`Review setup`** pill, and reassure them this is normal because Peloton's sign-in screen was intentionally left enabled (rides still work normally).
 6. **Standard + sleep/wake protection enabled** *(no storage warning showing)*: tell them to expect a green **`Bike Status`** pill.
@@ -290,9 +306,9 @@ Lead with a concise **Your First Ride** sequence tailored to what you actually i
 
 ### Everyday tips (only include what applies)
 - **Music:** Tap the **Music** pill on Home, pick a music app, start a song, then press **Home**. With no music app yet, it asks **What do you use for music?** and helps them set one up. If music controls weren't turned on during setup, Bike Studio asks **Turn on music controls?** the first time: tap **Open settings**, then turn on Bike Studio and OpenRide in the same list and tap **Allow** for each. The song then carries over to OpenRide's player, where they can pause or skip it. **⋯** (or press and hold Music) reopens setup, and tapping the song shows **Change app**.
-- **If Aurora Store / Obtainium / Droid-ify was installed:** Point out that **`+ Get Apps`** (in **All Apps**) and **`More Apps ↗`** (in **Updates**) open it in one tap with no computer needed later. The first time they open Aurora Store this way, Bike Studio shows short steps.
+- **Adding new apps later (`+ Get Apps` / `More Apps ↗`):** Point out that **`+ Get Apps`** (in **All Apps**) and **`More Apps ↗`** (in **Updates**) open Bike Studio's curated **Get Apps** sheet right on the bike — where they can open or one-tap install **Aurora Store** (for Netflix, Spotify, Prime Video, or paid apps like QZ), **OpenRide**, **SmartTube**, **Metrolist**, **Grupetto**, **Moonlight**, or **SmartSpin2k** with no computer needed.
 - **Customize** lets riders change cards, show 3 or 5 favorites and try different looks. Home starts with **Northern lights**, **Glass** tiles and the **Flywheel** on. **Reset to defaults** previews those settings and the default cards. **Save** keeps the changes for everyone on the bike. **Cancel** or Back discards them. **All Apps** stays at the bottom right.
-- **Updates** keeps the core ride apps up to date on the bike (**OpenRide**, **Grupetto**, **Bike Studio**, plus **AfferFree** if needed or already installed).
+- **Updates** keeps installed tracked apps up to date on the bike (**Bike Studio**, **OpenRide**, **Grupetto**, **SmartSpin2k**, **SmartTube**, **Metrolist**, **Moonlight**, **Aurora Store**, plus **AfferFree** if needed or already installed).
 - **Restore Peloton Home anytime:** Remind them they can switch back anytime via **Bike Status → Restore Original Peloton Home (2 Steps)** (or `./scripts/bikestudio-ctl restore`), that restoring keeps their installed apps and accounts (so sign out or factory reset before selling the bike), and that they should always restore Peloton's Home **before** uninstalling Bike Studio.
 
 ---

@@ -10,6 +10,8 @@
          and sending optional anonymous usage metrics when opted in. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Required on Android 9+ (API 28+) to open Android's uninstall confirmation dialog from Get Apps / Free Up Space. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <queries>
@@ -32,6 +34,9 @@
         <package android:name="org.smarttube.stable" />
         <package android:name="com.metrolist.music" />
         <package android:name="com.limelight" />
+        <package android:name="com.smartspin2k.app" />
+        <package android:name="org.cagnulen.qdomyoszwift" />
+        <package android:name="com.doudar.openpelo" />
         <package android:name="dev.imranr.obtainium" />
         <package android:name="dev.imranr.obtainium.fdroid" />
         <package android:name="com.looker.droidify" />

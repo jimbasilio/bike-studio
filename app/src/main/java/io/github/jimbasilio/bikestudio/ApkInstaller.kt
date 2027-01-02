@@ -5,6 +5,7 @@ import android.app.ActivityOptions
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
@@ -13,6 +14,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.StatFs
 import android.provider.Settings
 import java.io.File
 import java.io.FileInputStream
@@ -96,6 +98,14 @@ class ApkInstaller(
     @Volatile
     var currentState: InstallProgress = InstallProgress.Idle
         private set
+
+    init {
+        executor.execute {
+            if (activeItem == null) {
+                File(context.cacheDir, "updates").listFiles()?.forEach { it.delete() }
+            }
+        }
+    }
 
     fun isBusy(): Boolean = activeItem != null
 
@@ -245,6 +255,7 @@ class ApkInstaller(
                     fileName = "${next.app.packageName}-${release.tagName}.apk",
                     source = next.app.source,
                     packageName = next.app.packageName,
+                    displayName = next.app.displayName,
                 ) { read, total ->
                     emit(
                         InstallProgress.Downloading(
@@ -261,7 +272,7 @@ class ApkInstaller(
                 activeFile = apkFile
                 emit(InstallProgress.Staging(next.app.packageName, next.app.displayName, versionLabel))
                 verifyChecksum(apkFile, release.apkSha256, next.app.displayName)
-                verifyDownloadedApk(apkFile, next.app.packageName, next.app.displayName)
+                verifyDownloadedApk(apkFile, next.app.packageName, next.app.displayName, next.app.signerSha256)
                 if (next.app.packageName == context.packageName) {
                     launchSelfUpdateInstaller(apkFile, next.app.packageName, next.app.displayName, versionLabel)
                 } else {
@@ -411,11 +422,13 @@ class ApkInstaller(
         fileName: String,
         source: UpdateSource,
         packageName: String,
+        displayName: String,
         onProgress: (Long, Long) -> Unit,
     ): File {
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         // Clean previous cached APKs so cache stays tiny.
         dir.listFiles()?.forEach { it.delete() }
+        checkStorageBeforeDownload(dir, expectedSize, displayName)
 
         val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
         val tempFile = File(dir, "$safeName.part")
@@ -454,6 +467,9 @@ class ApkInstaller(
 
             val connection = conn ?: throw IllegalStateException("Couldn't connect to download the update.")
             val totalBytes = connection.contentLengthLong.takeIf { it > 0L } ?: expectedSize
+            if (totalBytes > expectedSize) {
+                checkStorageBeforeDownload(dir, totalBytes, displayName)
+            }
             var bytesRead = 0L
             var lastReportMs = 0L
 
@@ -488,12 +504,34 @@ class ApkInstaller(
         }
     }
 
+    private fun checkStorageBeforeDownload(dir: File, expectedSizeBytes: Long, displayName: String) {
+        val available = BikeHealth.availableDataBytes().takeIf { it >= 0L } ?: try {
+            StatFs(dir.path).availableBytes
+        } catch (_: Exception) {
+            return
+        }
+        if (!hasEnoughStorageForDownload(available, expectedSizeBytes)) {
+            throw IllegalStateException(
+                formatStorageShortfall(
+                    displayName = displayName,
+                    availableBytes = available,
+                    expectedSizeBytes = expectedSizeBytes,
+                ),
+            )
+        }
+    }
+
     /**
-     * Verifies the downloaded APK's package ID matches [expectedPackageName] and, when upgrading
-     * an already-installed app, confirms signing-certificate SHA-256 continuity before staging
+     * Verifies the downloaded APK's package ID, minimum Android version, pinned catalog signers
+     * (when configured), and signing-certificate SHA-256 continuity for updates before staging
      * into Android's PackageInstaller.
      */
-    private fun verifyDownloadedApk(apkFile: File, expectedPackageName: String, displayName: String) {
+    private fun verifyDownloadedApk(
+        apkFile: File,
+        expectedPackageName: String,
+        displayName: String,
+        expectedSigners: Set<String> = emptySet(),
+    ) {
         val pm = context.packageManager
         val archiveInfo = readArchivePackageInfo(pm, apkFile.absolutePath)
             ?: throw IllegalStateException("Downloaded $displayName update file is unreadable — please try again.")
@@ -504,9 +542,22 @@ class ApkInstaller(
             )
         }
 
+        val minSdk = archiveInfo.applicationInfo?.minSdkVersion ?: 0
+        if (minSdk > Build.VERSION.SDK_INT) {
+            throw IllegalStateException(
+                "$displayName needs a newer Android version than this tablet runs.",
+            )
+        }
+
+        val candidateDigests = extractSigningDigests(archiveInfo)
+        if (expectedSigners.isNotEmpty() && candidateDigests.isNotEmpty() && candidateDigests.none { it in expectedSigners }) {
+            throw SecurityException(
+                "$displayName failed a signature check — install cancelled for safety.",
+            )
+        }
+
         val installedInfo = readInstalledPackageInfo(pm, expectedPackageName) ?: return
         val installedDigests = extractSigningDigests(installedInfo)
-        val candidateDigests = extractSigningDigests(archiveInfo)
         if (!signaturesMatch(installedDigests, candidateDigests)) {
             throw SecurityException(
                 "$displayName was installed from another source (signed differently). Update it there instead.",
@@ -819,6 +870,108 @@ class ApkInstaller(
             } else {
                 "Bike Studio updated"
             }
+        }
+
+        const val STORAGE_SAFETY_FLOOR_MB = 500L
+        const val MIN_STAGING_HEADROOM_MB = 150L
+        private const val STORAGE_SAFETY_FLOOR_BYTES = STORAGE_SAFETY_FLOOR_MB * AppUpdateEngine.BYTES_PER_MB
+        private const val MIN_STAGING_HEADROOM_BYTES = MIN_STAGING_HEADROOM_MB * AppUpdateEngine.BYTES_PER_MB
+
+        fun requiredFreeBytesForDownload(expectedSizeBytes: Long): Long {
+            val staging = maxOf(expectedSizeBytes.coerceAtLeast(0L) * 2L, MIN_STAGING_HEADROOM_BYTES)
+            return STORAGE_SAFETY_FLOOR_BYTES + staging
+        }
+
+        fun requiredFreeBytesForApprox(approxSizeMb: Int): Long =
+            requiredFreeBytesForDownload(approxSizeMb.toLong().coerceAtLeast(0L) * AppUpdateEngine.BYTES_PER_MB)
+
+        fun requiredFreeMbForDownload(expectedSizeBytes: Long): Long {
+            val bytes = requiredFreeBytesForDownload(expectedSizeBytes)
+            val mb = AppUpdateEngine.BYTES_PER_MB
+            return (bytes + (mb - 1L)) / mb
+        }
+
+        fun requiredFreeMbForApprox(approxSizeMb: Int): Long =
+            STORAGE_SAFETY_FLOOR_MB + maxOf(approxSizeMb.toLong().coerceAtLeast(0L) * 2L, MIN_STAGING_HEADROOM_MB)
+
+        fun hasEnoughStorageForDownload(availableBytes: Long, expectedSizeBytes: Long): Boolean =
+            availableBytes >= requiredFreeBytesForDownload(expectedSizeBytes)
+
+        /** Returns how many additional MB must be freed to satisfy the storage guard, or 0 if enough space is free. */
+        fun shortfallMbForDownload(availableBytes: Long, expectedSizeBytes: Long): Long {
+            val deficit = requiredFreeBytesForDownload(expectedSizeBytes) - availableBytes.coerceAtLeast(0L)
+            if (deficit <= 0L) return 0L
+            val mb = AppUpdateEngine.BYTES_PER_MB
+            return ((deficit + (mb - 1L)) / mb).coerceAtLeast(1L)
+        }
+
+        fun shortfallMbForApprox(availableBytes: Long, approxSizeMb: Int): Long =
+            shortfallMbForDownload(
+                availableBytes = availableBytes,
+                expectedSizeBytes = approxSizeMb.toLong().coerceAtLeast(0L) * AppUpdateEngine.BYTES_PER_MB,
+            )
+
+        /** Only allow system uninstall prompts for non-system, non-reserved, non-self apps. */
+        fun canOfferUninstall(
+            packageName: String,
+            selfPackage: String,
+            isSystemApp: Boolean = false,
+            appInfo: ApplicationInfo? = null,
+        ): Boolean {
+            val pkg = packageName.trim()
+            if (pkg.isEmpty() || pkg == selfPackage || isSystemApp) return false
+            if (appInfo != null) {
+                val flags = appInfo.flags
+                if ((flags and ApplicationInfo.FLAG_SYSTEM) != 0 ||
+                    (flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+                ) {
+                    return false
+                }
+            }
+            return !CatalogStore.isReservedPackage(pkg)
+        }
+
+        fun formatStorageShortfall(
+            displayName: String,
+            availableBytes: Long,
+            expectedSizeBytes: Long = 0L,
+            approxSizeMb: Int = 0,
+        ): String {
+            val useApprox = expectedSizeBytes <= 0L && approxSizeMb > 0
+            val neededMb = if (useApprox) {
+                requiredFreeMbForApprox(approxSizeMb)
+            } else {
+                requiredFreeMbForDownload(expectedSizeBytes)
+            }
+            val availMb = availableBytes.coerceAtLeast(0L) / AppUpdateEngine.BYTES_PER_MB
+            val prefix = if (useApprox) "~" else ""
+            return "Not enough free storage for $displayName (needs $prefix${BikeHealth.formatMb(neededMb)} free  ·  you have ${BikeHealth.formatMb(availMb)}). Remove an app or free up space, then try again."
+        }
+
+        fun readInstalledSigningDigests(pm: PackageManager, pkg: String): Set<String> {
+            val info = try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    @Suppress("DEPRECATION")
+                    pm.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES)
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.getPackageInfo(pkg, PackageManager.GET_SIGNATURES)
+                }
+            } catch (_: Exception) {
+                return emptySet()
+            }
+            val sigs: Array<Signature> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val signingInfo = info.signingInfo
+                when {
+                    signingInfo == null -> emptyArray()
+                    signingInfo.hasMultipleSigners() -> signingInfo.apkContentsSigners
+                    else -> signingInfo.signingCertificateHistory
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                info.signatures ?: emptyArray()
+            }
+            return sigs.map { sha256Hex(it.toByteArray()) }.toSet()
         }
 
         fun sha256Hex(bytes: ByteArray): String =

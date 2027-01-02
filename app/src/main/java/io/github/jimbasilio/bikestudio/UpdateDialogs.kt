@@ -30,6 +30,7 @@ class UpdateDialogController(
     private val onUpdateAll: (List<AppUpdateStatus>) -> Unit,
     private val onToggleBetaUpdates: (Boolean) -> Unit = {},
     private val onGetApps: () -> Unit = {},
+    private val onFreeUpSpace: () -> Unit = {},
     private val onDismissProgress: () -> Unit = {},
     private val onDismissed: () -> Unit,
 ) {
@@ -37,6 +38,7 @@ class UpdateDialogController(
     private val subtitleView: TextView
     private val refreshBtn: TextView
     private val bodyContainer: LinearLayout
+    private val footerContainer: LinearLayout
     private val expandedNotes = mutableMapOf<String, Boolean>()
     private var unsupportedExpanded = false
     private var checkingNow = false
@@ -114,10 +116,29 @@ class UpdateDialogController(
 
         val scroll = ScrollView(activity).apply { isVerticalScrollBarEnabled = true }
         bodyContainer = StudioTheme.column(activity).apply {
-            setPadding(0, StudioTheme.dp(activity, 18), 0, StudioTheme.dp(activity, 8))
+            setPadding(0, StudioTheme.dp(activity, 6), 0, StudioTheme.dp(activity, 8))
         }
         scroll.addView(bodyContainer)
-        root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        root.addView(
+            scroll,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f).apply {
+                topMargin = StudioTheme.dp(activity, 12)
+            },
+        )
+
+        val footerDivider = View(activity).apply { setBackgroundColor(StudioTheme.TOOL_STROKE) }
+        root.addView(
+            footerDivider,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, StudioTheme.dp(activity, 1)).apply {
+                topMargin = StudioTheme.dp(activity, 10)
+                bottomMargin = StudioTheme.dp(activity, 12)
+            },
+        )
+        footerContainer = StudioTheme.column(activity)
+        root.addView(
+            footerContainer,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT),
+        )
 
         dialog.setContentView(root)
         dialog.window?.apply {
@@ -168,6 +189,11 @@ class UpdateDialogController(
         }
 
         bodyContainer.removeAllViews()
+        footerContainer.removeAllViews()
+        footerContainer.addView(
+            buildBetaChannelRow(busy),
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT),
+        )
 
         // 1. One-time install permission prompt if not granted yet
         if (!canInstall) {
@@ -222,6 +248,87 @@ class UpdateDialogController(
             )
         }
 
+        // 1b. Storage warning banner (only when storage is low/critical or blocks a pending update)
+        val liveStorage = BikeHealth.inspectStorage(prefs).takeIf { it.totalMb > 0L } ?: report?.storage
+        liveStorage?.takeIf { it.totalMb > 0L }?.let { st ->
+            val blockedInfo: Pair<AppUpdateStatus, Pair<Long, Boolean>>? = statuses.firstNotNullOfOrNull { status ->
+                if (!status.hasUpdate) return@firstNotNullOfOrNull null
+                val exact = status.latestRelease?.apkSizeBytes ?: 0L
+                val shortfall = when {
+                    exact > 0L -> ApkInstaller.shortfallMbForDownload(st.availableBytes, exact) to false
+                    status.app.approxSizeMb > 0 -> ApkInstaller.shortfallMbForApprox(st.availableBytes, status.app.approxSizeMb) to true
+                    else -> return@firstNotNullOfOrNull null
+                }
+                if (shortfall.first > 0L) status to shortfall else null
+            }
+            if (st.level != StorageLevel.HEALTHY || blockedInfo != null) {
+                val isRed = st.level == StorageLevel.CRITICAL || blockedInfo != null
+                val accent = if (isRed) StudioTheme.RED else StudioTheme.YELLOW
+                val title = if (blockedInfo != null) {
+                    "Not enough space to update ${blockedInfo.first.app.displayName}"
+                } else {
+                    "Low storage"
+                }
+                val detail = if (blockedInfo != null) {
+                    val (moreMb, isApprox) = blockedInfo.second
+                    val prefix = if (isApprox) "~" else ""
+                    "${st.formattedFree()}  ·  Needs $prefix${BikeHealth.formatMb(moreMb)} more space"
+                } else {
+                    "${st.formattedFree()}  ·  Bike Studio keeps ${ApkInstaller.STORAGE_SAFETY_FLOOR_MB} MB free for safe updates"
+                }
+                val warnCard = StudioTheme.row(activity).apply {
+                    background = StudioTheme.surface(
+                        activity,
+                        StudioTheme.TOOL_TOP,
+                        StudioTheme.TOOL_BOT,
+                        accent,
+                        16,
+                        strokeDp = 2,
+                    )
+                    setPadding(
+                        StudioTheme.dp(activity, 20),
+                        StudioTheme.dp(activity, 14),
+                        StudioTheme.dp(activity, 20),
+                        StudioTheme.dp(activity, 14),
+                    )
+                }
+                val col = StudioTheme.column(activity)
+                col.addView(
+                    StudioTheme.label(activity, title, 17f, accent, bold = true).apply {
+                        setLabelIcon(R.drawable.ic_status_dot)
+                    },
+                )
+                col.addView(
+                    StudioTheme.label(activity, detail, 14f, StudioTheme.SUBTITLE).apply {
+                        setPadding(0, StudioTheme.dp(activity, 3), 0, 0)
+                    },
+                )
+                warnCard.addView(col, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                val freeBtn = pillButton(
+                    activity,
+                    "Free Up Space",
+                    if (isRed) StudioTheme.YELLOW else StudioTheme.CARD_TOP,
+                    if (isRed) StudioTheme.INK else StudioTheme.WHITE,
+                    enabled = true,
+                ) {
+                    dialog.dismiss()
+                    onFreeUpSpace()
+                }
+                warnCard.addView(
+                    freeBtn,
+                    LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(activity, 44)).apply {
+                        leftMargin = StudioTheme.dp(activity, 14)
+                    },
+                )
+                bodyContainer.addView(
+                    warnCard,
+                    LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                        bottomMargin = StudioTheme.dp(activity, 16)
+                    },
+                )
+            }
+        }
+
         // 2. Batch update button (only when 2+ updates are available)
         if (availableCount > 1) {
             val toolbar = StudioTheme.row(activity).apply {
@@ -244,6 +351,14 @@ class UpdateDialogController(
                 updateAllBtn,
                 LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, StudioTheme.dp(activity, 48)),
             )
+            AppUpdateEngine.formatBatchDownloadSize(statuses)?.let { totalSize ->
+                toolbar.addView(
+                    StudioTheme.label(activity, "$totalSize total download", 15f, StudioTheme.MUTED, singleLine = true),
+                    LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                        leftMargin = StudioTheme.dp(activity, 14)
+                    },
+                )
+            }
             bodyContainer.addView(toolbar)
         }
 
@@ -303,7 +418,7 @@ class UpdateDialogController(
 
         if (availableList.isNotEmpty()) {
             bodyContainer.addView(
-                StudioTheme.label(activity, "AVAILABLE TO INSTALL", 14f, StudioTheme.CYAN, bold = true).apply {
+                StudioTheme.label(activity, "RECOMMENDED FOR YOUR SETUP", 14f, StudioTheme.CYAN, bold = true).apply {
                     letterSpacing = 0.14f
                     setPadding(0, StudioTheme.dp(activity, 8), 0, StudioTheme.dp(activity, 10))
                 },
@@ -329,17 +444,9 @@ class UpdateDialogController(
         }
 
         bodyContainer.addView(
-            buildBetaChannelRow(busy),
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = StudioTheme.dp(activity, 6)
-                bottomMargin = StudioTheme.dp(activity, 10)
-            },
-        )
-
-        bodyContainer.addView(
             StudioTheme.label(
                 activity,
-                "Ride apps update here (Android asks you to confirm each install). For Netflix, Spotify, or music apps, tap More Apps.",
+                "Installed apps update here (Android asks you to confirm each install). To add new apps, tap More Apps.",
                 14f,
                 StudioTheme.MUTED,
             ).apply { setPadding(0, StudioTheme.dp(activity, 4), 0, 0) },
@@ -354,26 +461,38 @@ class UpdateDialogController(
                 StudioTheme.TOOL_TOP,
                 StudioTheme.TOOL_BOT,
                 if (enabled) StudioTheme.LAVENDER else StudioTheme.TOOL_STROKE,
-                16,
+                14,
+                strokeDp = if (enabled) 2 else 1,
             )
             setPadding(
-                StudioTheme.dp(activity, 20),
-                StudioTheme.dp(activity, 14),
-                StudioTheme.dp(activity, 20),
-                StudioTheme.dp(activity, 14),
+                StudioTheme.dp(activity, 18),
+                StudioTheme.dp(activity, 10),
+                StudioTheme.dp(activity, 18),
+                StudioTheme.dp(activity, 10),
             )
         }
-        val textCol = StudioTheme.column(activity)
-        textCol.addView(StudioTheme.label(activity, "Include beta updates", 17f, StudioTheme.WHITE, bold = true))
-        textCol.addView(
+        val labelRow = StudioTheme.row(activity)
+        labelRow.addView(
             StudioTheme.label(
                 activity,
-                "Get early versions first. They may have bugs.",
-                14f,
-                StudioTheme.MUTED,
-            ).apply { setPadding(0, StudioTheme.dp(activity, 2), 0, 0) },
+                "Include beta updates",
+                16f,
+                if (enabled) StudioTheme.WHITE else StudioTheme.SUBTITLE,
+                bold = true,
+                singleLine = true,
+            ),
         )
-        row.addView(textCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        labelRow.addView(
+            StudioTheme.label(
+                activity,
+                if (enabled) "  ·  Beta channel on — early versions may have bugs" else "  ·  Early versions, may have bugs",
+                14f,
+                if (enabled) StudioTheme.LAVENDER else StudioTheme.MUTED,
+                singleLine = true,
+            ),
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        row.addView(labelRow, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
         val toggle = Switch(activity).apply {
             isChecked = enabled
@@ -392,7 +511,7 @@ class UpdateDialogController(
             },
         )
         if (!busy) {
-            StudioTheme.bindTouch(activity, row, 16) {
+            StudioTheme.bindTouch(activity, row, 14) {
                 toggle.isChecked = !toggle.isChecked
             }
         }
@@ -657,13 +776,19 @@ class UpdateDialogController(
         infoCol.addView(titleLine)
 
         val installedLabel = AppUpdateEngine.formatVersionLabel(status.installedVersion)
+        val installedSizeNote = AppUpdateEngine.formatPackageSize(status.installedSizeBytes)
+            ?.let { "  ·  $it" }.orEmpty()
+        val downloadSizeNote = status.latestRelease?.let { latest ->
+            AppUpdateEngine.formatPackageSize(latest.apkSizeBytes, status.app.approxSizeMb)
+                ?.let { "  ·  $it download" }
+        }.orEmpty()
         val (versionText, versionColor) = when {
             showOpenRideSwitcher -> "Choose which installed version opens when you tap Take a Class." to StudioTheme.SUBTITLE
 
             !status.isInstalled && status.canFreshInstall -> {
                 val latest = status.latestRelease!!
                 val dateNote = if (latest.publishedDate.isNotEmpty()) "  ·  ${latest.publishedDate}" else ""
-                "Not installed  ·  Latest ${AppUpdateEngine.formatVersionLabel(latest.tagName)}$dateNote" to StudioTheme.CYAN
+                "Not installed  ·  Latest ${AppUpdateEngine.formatVersionLabel(latest.tagName)}$dateNote$downloadSizeNote" to StudioTheme.CYAN
             }
 
             !status.isInstalled && status.error != null -> "Not installed  ·  ${status.error}" to StudioTheme.ORANGE
@@ -677,14 +802,16 @@ class UpdateDialogController(
                     ""
                 }
                 val dateNote = if (latest.publishedDate.isNotEmpty()) "  ·  ${latest.publishedDate}" else ""
-                "$installedLabel to ${AppUpdateEngine.formatVersionLabel(latest.tagName)}$countNote$dateNote" to StudioTheme.YELLOW
+                "$installedLabel to ${AppUpdateEngine.formatVersionLabel(latest.tagName)}$countNote$dateNote$downloadSizeNote" to StudioTheme.YELLOW
             }
 
-            status.error != null -> "$installedLabel  ·  ${status.error}" to StudioTheme.ORANGE
+            status.managedElsewhere ->
+                "$installedLabel installed$installedSizeNote  ·  Signed differently — keep updating where you installed it" to StudioTheme.MUTED
+            status.error != null -> "$installedLabel$installedSizeNote  ·  ${status.error}" to StudioTheme.ORANGE
             isInstalledBeta && !prefs.includeBetaUpdates ->
-                "$installedLabel installed  ·  Next full release will appear here" to StudioTheme.SUBTITLE
-            status.latestRelease == null -> "$installedLabel  ·  No published release yet" to StudioTheme.MUTED
-            else -> "$installedLabel installed" to StudioTheme.MUTED
+                "$installedLabel installed$installedSizeNote  ·  Next full release will appear here" to StudioTheme.SUBTITLE
+            status.latestRelease == null -> "$installedLabel$installedSizeNote  ·  No published release yet" to StudioTheme.MUTED
+            else -> "$installedLabel installed$installedSizeNote" to StudioTheme.MUTED
         }
         infoCol.addView(
             StudioTheme.label(activity, versionText, 15f, versionColor, bold = status.hasUpdate).apply {
@@ -727,6 +854,17 @@ class UpdateDialogController(
                     leftMargin = StudioTheme.dp(activity, 14)
                 },
             )
+        } else if (status.managedElsewhere) {
+            val badge = StudioTheme.label(
+                activity,
+                "Managed elsewhere",
+                14f,
+                StudioTheme.MUTED,
+                bold = true,
+            ).apply {
+                setPadding(StudioTheme.dp(activity, 14), 0, StudioTheme.dp(activity, 6), 0)
+            }
+            topRow.addView(badge)
         } else if (status.isInstalled && status.latestRelease != null && status.error == null) {
             val badge = StudioTheme.label(
                 activity,
@@ -910,11 +1048,13 @@ class UpdateDialogController(
             ?.let { AppUpdateEngine.formatVersionLabel(it) } ?: "Installed"
         val betaVer = report.openRideBetaVersion?.takeIf { it.isNotEmpty() }
             ?.let { AppUpdateEngine.formatVersionLabel(it) } ?: "Installed"
+        val stdSizeNote = installedSizeLabelFor(AppCatalog.PKG_OPENRIDE)?.let { "  ·  $it" }.orEmpty()
+        val betaSizeNote = installedSizeLabelFor(AppCatalog.PKG_OPENRIDE_BETA)?.let { "  ·  $it" }.orEmpty()
 
         row.addView(
             variantOptionCard(
                 title = "Standard",
-                version = "$stdVer  ·  Installed",
+                version = "$stdVer  ·  Installed$stdSizeNote",
                 selected = selected == OpenRideVariant.STANDARD,
                 accent = StudioTheme.GREEN,
                 buttonText = "Use Standard",
@@ -927,7 +1067,7 @@ class UpdateDialogController(
         row.addView(
             variantOptionCard(
                 title = "Beta",
-                version = "$betaVer  ·  Installed",
+                version = "$betaVer  ·  Installed$betaSizeNote",
                 selected = selected == OpenRideVariant.BETA,
                 accent = StudioTheme.LAVENDER,
                 buttonText = "Use Beta",
@@ -936,6 +1076,13 @@ class UpdateDialogController(
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
         )
         return row
+    }
+
+    private fun installedSizeLabelFor(packageName: String): String? = try {
+        val info = activity.packageManager.getApplicationInfo(packageName, 0)
+        AppUpdateEngine.formatPackageSize(AppUpdateEngine.installedPackageSizeBytes(info))
+    } catch (_: Exception) {
+        null
     }
 
     private fun variantOptionCard(

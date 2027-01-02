@@ -111,8 +111,8 @@ Test across these three mindsets whenever running observed sessions (include var
 
 ### F9 — Updating Ride Apps & Handling Failed Updates
 - **Requires:** Live device.
-- **Test:** Run online update check, partial failure (1 app fails, others succeed), mid-download interruption, low-storage failure, cancelling Android's installer, self-updating Bike Studio, and switching OpenRide Standard/Beta.
-- **Pass criteria:** Failed or cancelled updates **never** break an already-working app or Home screen; rider clearly sees what succeeded, what failed, and how to update everyday streaming/music apps (`More Apps ↗`).
+- **Test:** Run online update check, partial failure (1 app fails, others succeed), mid-download interruption, low-storage failure (blocked before downloading), cancelling Android's installer, self-updating Bike Studio, switching OpenRide Standard/Beta, and an app signed with a different key (`Managed elsewhere`).
+- **Pass criteria:** **Updates** shows installed apps only (plus the AfferFree sensor-sharing repair offer when Bike Status detects an older OpenRide sharing sensors with Grupetto, with no general discovery clutter), excludes `Managed elsewhere` apps from the badge count, failed or cancelled updates **never** break an already-working app or Home screen, and `More Apps ↗` opens **Get Apps**.
 
 ### F10 — Surviving a Peloton System Update (OTA Recovery + Combined Warnings)
 - **Requires:** Live device (simulate Peloton launcher reset, re-enabled Peloton sign-in, and simultaneous `<600 MB` storage warning).
@@ -126,14 +126,14 @@ Test across these three mindsets whenever running observed sessions (include var
 
 ## 5. P1 Flows — Household, Discovery, Customization & Exit Ramp
 
-### F11 — Unprompted App Discovery (Getting Netflix, Spotify, or YouTube Music)
-- **Rider task:** *"You'd like to listen to Spotify (or YouTube Music) on this bike. Show me how you'd get it."* (Do not hint at All Apps or Updates.)
+### F11 — Unprompted App Discovery (Getting Netflix, Spotify, YouTube, or Trainer Apps)
+- **Rider task:** *"You'd like to listen to Spotify (or YouTube Music), or connect Zwift on this bike. Show me how you'd get it."* (Do not hint at All Apps or Updates.)
 - **Also verify functional states:**
-  - Rider checks **Updates** first (`More Apps ↗`) or **All Apps** (`+ Get Apps`).
-  - **1 store installed:** launches directly with calm return toast.
-  - **2+ stores installed:** plain-English chooser describing apps by name (*Netflix/Spotify* vs. *SmartTube/Metrolist*).
-  - **0 stores installed:** calm plain-English guidance sheet, zero dead ends.
-  - Newly installed music/streaming apps (e.g., Metrolist) auto-sort under Watch/Listen in **All Apps**.
+  - Rider checks **Updates** first (`More Apps ↗`) or **All Apps** (`+ Get Apps`) — both open the instant curated **Get Apps** sheet with zero network delay.
+  - **Essentials** shows **Aurora Store** first (`Open` if installed, 1-tap `Install` from F-Droid if missing), plus **OpenRide**, **SmartTube** (shows third-party disclosure before first install), and **Metrolist**.
+  - **Smart Trainer & Hardware** starts collapsed on casual bikes (and auto-expands when Grupetto, Moonlight, SmartSpin2k, or QZ is installed), with clear Zwift/Rouvy/MyWhoosh keywords in its subtitle.
+  - Tapping **QZ** (or Spotify/Apple Music from Music) without Aurora Store installed offers 1-tap Aurora Store install first, then deep-links into Aurora Store.
+  - Newly installed apps auto-sort into their category in **All Apps**.
 
 ### F12 — "My Spouse Used the Bike" (Shared Household Handoff)
 - **Test:** Rider A edits favorites, connects their earbuds, starts Netflix, and walks away. Rider B wakes the bike with different headphones and wants a coached class.

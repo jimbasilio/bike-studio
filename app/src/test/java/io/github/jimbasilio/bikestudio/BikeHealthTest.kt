@@ -52,6 +52,13 @@ class BikeHealthTest {
         // Hysteresis: stays LOW until recovering to >= 650 MB
         assertEquals(StorageLevel.LOW to true, BikeHealth.evaluateStorage(625, wasLow = true))
         assertEquals(StorageLevel.HEALTHY to false, BikeHealth.evaluateStorage(650, wasLow = true))
+
+        // Comma-formatted MB free space and GB total/used formatting
+        val sample = StorageStatus(freeMb = 1420, totalMb = 10445, level = StorageLevel.HEALTHY)
+        assertEquals("1,420 MB free", sample.formattedFree())
+        assertEquals("8.8 GB", sample.formattedUsedShort())
+        assertEquals("10.2 GB", sample.formattedTotalShort())
+        assertEquals("10.2 GB total", sample.formattedTotal())
     }
 
     @Test
@@ -137,6 +144,32 @@ class BikeHealthTest {
         )
         val findings = BikeHealth.checkSetup(report, apiLevel = 29)
         assertEquals(listOf("setup_clean"), findings.map { it.id })
+    }
+
+    @Test
+    fun `missing riding app finding routes to Get Apps instead of Updates`() {
+        val report = BikeHealthReport(
+            guardState = GuardState.PROTECTED,
+            isDefaultHome = true,
+            currentHomePackage = "io.github.jimbasilio.bikestudio",
+            pelotonActivityInstalled = true,
+            pelotonActivityDisabled = true,
+            pelotonPluginDisabled = true,
+            openRideInstalled = false,
+            openRideVersion = null,
+            openRideBetaInstalled = false,
+            openRideBetaVersion = null,
+            grupettoInstalled = false,
+            grupettoBetaInstalled = false,
+            afferFreeInstalled = false,
+            afferFreeVersion = null,
+            storage = StorageStatus(1200, 4096, StorageLevel.HEALTHY),
+        )
+        val findings = BikeHealth.checkSetup(report, apiLevel = 29)
+        val missing = findings.firstOrNull { it.id == "no_riding_app" }
+        assertTrue("Expected no_riding_app finding", missing != null)
+        assertEquals(DiagnosticAction.OPEN_GET_APPS, missing?.action)
+        assertEquals("Open Get Apps", missing?.actionLabel)
     }
 
     @Test
