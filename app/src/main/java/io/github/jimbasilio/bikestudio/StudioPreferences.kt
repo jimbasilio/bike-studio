@@ -160,6 +160,31 @@ class StudioPreferences(context: Context) {
         get() = prefs.getLong(KEY_LAST_UPDATE_CHECK_MS, 0L)
         set(value) = prefs.edit().putLong(KEY_LAST_UPDATE_CHECK_MS, value).apply()
 
+    var lastCatalogFetchMs: Long
+        get() = prefs.getLong(KEY_LAST_CATALOG_FETCH_MS, 0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_CATALOG_FETCH_MS, value).apply()
+
+    val cachedCatalogEtag: String?
+        get() = prefs.getString(KEY_CATALOG_ETAG, null)
+
+    val cachedCatalogJson: String?
+        get() = prefs.getString(KEY_CATALOG_JSON, null)
+
+    fun saveCatalogCache(etag: String?, json: String, nowMs: Long = System.currentTimeMillis()) {
+        prefs.edit()
+            .putString(KEY_CATALOG_ETAG, etag)
+            .putString(KEY_CATALOG_JSON, json)
+            .putLong(KEY_LAST_CATALOG_FETCH_MS, nowMs)
+            .apply()
+    }
+
+    fun isDisclaimerAccepted(appId: String): Boolean =
+        prefs.getBoolean("disclaimer_ack_$appId", false)
+
+    fun markDisclaimerAccepted(appId: String) {
+        prefs.edit().putBoolean("disclaimer_ack_$appId", true).apply()
+    }
+
     var includeBetaUpdates: Boolean
         get() = prefs.getBoolean(KEY_INCLUDE_BETA_UPDATES, false)
         set(value) = prefs.edit().putBoolean(KEY_INCLUDE_BETA_UPDATES, value).apply()
@@ -333,6 +358,9 @@ class StudioPreferences(context: Context) {
         private const val KEY_LAST_START_OK = "last_start_ok"
         private const val KEY_CRASH_STREAK = "crash_streak"
         private const val KEY_LAST_UPDATE_CHECK_MS = "last_update_check_ms"
+        private const val KEY_LAST_CATALOG_FETCH_MS = "last_catalog_fetch_ms"
+        private const val KEY_CATALOG_ETAG = "catalog_etag"
+        private const val KEY_CATALOG_JSON = "catalog_json"
         private const val KEY_INCLUDE_BETA_UPDATES = "include_beta_updates"
         private const val KEY_LOW_STORAGE_LATCHED = "low_storage_latched"
         private const val KEY_PENDING_SELF_UPDATE_NONCE = "pending_self_update_nonce"

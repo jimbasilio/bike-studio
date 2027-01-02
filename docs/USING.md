@@ -5,7 +5,8 @@
 - **Take a class:** tap **Take a Class** to open OpenRide.
 - **Watch something:** start a ride in OpenRide, then press **Home** and open Netflix or another app. Your numbers float on top. The first time, OpenRide asks if you want this; you can change it later in OpenRide's **Settings**. On tablets older than Android 10, open **Grupetto** instead for floating numbers.
 - **Pair headphones:** tap **Headphones** at the top.
-- **Update your apps:** tap **Updates** at the top. It covers Bike Studio, OpenRide and Grupetto.
+- **Update your apps:** tap **Updates** at the top. It checks and updates your installed apps (Bike Studio, OpenRide, Grupetto, SmartSpin2k, SmartTube, Metrolist, Moonlight, Aurora Store and more).
+- **Add new apps later:** tap **All Apps → + Get Apps** (or **Updates → More Apps ↗**) to install curated essentials right on the bike with no computer needed.
 - **Check the bike:** tap **Bike Status** at the top. It turns yellow or red when something needs you, and says what to do.
 - **Sharing the bike?** Everyone sees the same home screen. When you finish, stop your music, disconnect your headphones and press **Home**.
 
@@ -83,15 +84,17 @@ On Home, use the play/pause and next buttons, or tap the song for more controls 
 
 ## Streaming and other apps
 
-Peloton tablets don't have the Google Play Store, so other apps come from a store that works without it. Most people only need **Aurora Store**.
+Tap **All Apps → + Get Apps** (or **Updates → More Apps ↗**) anytime to add apps right on the bike — no computer needed.
 
-| On-bike store | Best for | Examples | Tablet requirement |
+- **Essentials** (shown right away): **Aurora Store** (for Netflix, Spotify, Prime Video, Disney+, Plex and QZ — installs in one tap if you don't have it yet), **OpenRide**, **SmartTube** (TV-style YouTube), and **Metrolist** (YouTube Music).
+- **Smart Trainer & Hardware** (collapsed by default; opens automatically if you already have one installed): **Grupetto**, **Moonlight** (stream Zwift, Rouvy or your PC), **SmartSpin2k**, and **QZ** (opens in Aurora Store).
+- **Using OpenPelo too?** Bike Studio is the curated day-to-day home screen and updater; OpenPelo is the power-user toolbox. If you installed apps through OpenPelo from the same official upstream releases, Bike Studio updates them seamlessly (and shows an **OpenPelo** shortcut in **Get Apps** if the OpenPelo app is installed). If an app on your bike was signed with a different key, **Updates** marks it **Managed elsewhere** so it never overwrites your settings.
+
+| On-bike source | Best for | Examples | Tablet requirement |
 |---|---|---|---|
-| **Aurora Store** ([F-Droid](https://f-droid.org/packages/com.aurora.store/)) | Everyday streaming & music apps | Netflix (if not already pre-installed), Spotify, Prime Video, Disney+, Max, Apple Music, Audible, Pandora, SiriusXM | Android 5+ |
-| **Obtainium** ([GitHub Releases](https://github.com/ImranR98/Obtainium/releases)) | Community apps and one-tap GitHub updates | SmartTube (TV-layout YouTube) | Android 8+ |
-| **Droid-ify** ([GitHub Releases](https://github.com/Droid-ify/client/releases)) | Open-source app store on older Android 7 tablets | Aurora Store, Metrolist (via IzzyOnDroid) | Android 7+ |
-
-Once **Aurora Store**, **Obtainium**, or **Droid-ify** is installed (via OpenPelo, the AI setup wizard, or ADB), Bike Studio's **`+ Get Apps`** button (in **All Apps**) and **`More Apps ↗`** button (in **Updates**) open it right on the bike with no computer needed (if you have more than one store, pick which).
+| **Bike Studio → Get Apps** | Curated ride essentials & one-tap Aurora Store bootstrap | OpenRide, Aurora Store, SmartTube, Metrolist, Grupetto, Moonlight, SmartSpin2k | Android 7+ (OpenRide needs Android 10+) |
+| **Aurora Store** ([F-Droid](https://f-droid.org/packages/com.aurora.store/)) | Everyday streaming, music & paid apps | Netflix (if not already pre-installed), Spotify, Prime Video, Disney+, Max, Apple Music, Audible, Pandora, SiriusXM, QZ | Android 6+ |
+| **OpenPelo** | Power-user toolbox & extra community apps | Legacy/Gen 1 builds, extra browsers, file managers, niche utilities | Varies by app |
 
 ### First time in Aurora Store
 
@@ -121,7 +124,7 @@ Google's own YouTube Music app won't sign in without Google Play Services. Rider
 
 ## Apple Watch, bike computers and Zwift
 
-**Grupetto** is a free app that connects your bike to other devices. It reads the bike's live numbers and shares them over Bluetooth. Install it from **Updates**, then open it to connect.
+**Grupetto** is a free app that connects your bike to other devices. It reads the bike's live numbers and shares them over Bluetooth. Install it from **Get Apps → Smart Trainer & Hardware**, then open it to connect.
 
 | You have | What Grupetto adds |
 |---|---|

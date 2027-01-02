@@ -13,6 +13,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.StatFs
 import android.provider.Settings
 import java.io.File
 import java.io.FileInputStream
@@ -94,6 +95,14 @@ class ApkInstaller(
     @Volatile
     var currentState: InstallProgress = InstallProgress.Idle
         private set
+
+    init {
+        executor.execute {
+            if (activeItem == null) {
+                File(context.cacheDir, "updates").listFiles()?.forEach { it.delete() }
+            }
+        }
+    }
 
     fun isBusy(): Boolean = activeItem != null
 
@@ -242,6 +251,7 @@ class ApkInstaller(
                     fileName = "${next.app.packageName}-${release.tagName}.apk",
                     source = next.app.source,
                     packageName = next.app.packageName,
+                    displayName = next.app.displayName,
                 ) { read, total ->
                     emit(
                         InstallProgress.Downloading(
@@ -258,7 +268,7 @@ class ApkInstaller(
                 activeFile = apkFile
                 emit(InstallProgress.Staging(next.app.packageName, next.app.displayName, versionLabel))
                 verifyChecksum(apkFile, release.apkSha256, next.app.displayName)
-                verifyDownloadedApk(apkFile, next.app.packageName, next.app.displayName)
+                verifyDownloadedApk(apkFile, next.app.packageName, next.app.displayName, next.app.signerSha256)
                 if (next.app.packageName == context.packageName) {
                     launchSelfUpdateInstaller(apkFile, next.app.packageName, next.app.displayName, versionLabel)
                 } else {
@@ -401,11 +411,13 @@ class ApkInstaller(
         fileName: String,
         source: UpdateSource,
         packageName: String,
+        displayName: String,
         onProgress: (Long, Long) -> Unit,
     ): File {
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         // Clean previous cached APKs so cache stays tiny.
         dir.listFiles()?.forEach { it.delete() }
+        checkStorageBeforeDownload(dir, expectedSize, displayName)
 
         val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
         val tempFile = File(dir, "$safeName.part")
@@ -444,6 +456,9 @@ class ApkInstaller(
 
             val connection = conn ?: throw IllegalStateException("Couldn't connect to download the update.")
             val totalBytes = connection.contentLengthLong.takeIf { it > 0L } ?: expectedSize
+            if (totalBytes > expectedSize) {
+                checkStorageBeforeDownload(dir, totalBytes, displayName)
+            }
             var bytesRead = 0L
             var lastReportMs = 0L
 
@@ -478,12 +493,30 @@ class ApkInstaller(
         }
     }
 
+    private fun checkStorageBeforeDownload(dir: File, expectedSizeBytes: Long, displayName: String) {
+        val available = try {
+            StatFs(dir.path).availableBytes
+        } catch (_: Exception) {
+            return
+        }
+        if (!hasEnoughStorageForDownload(available, expectedSizeBytes)) {
+            throw IllegalStateException(
+                "Not enough free storage on the tablet to install $displayName. Free up space in Bike Status and try again.",
+            )
+        }
+    }
+
     /**
-     * Verifies the downloaded APK's package ID matches [expectedPackageName] and, when upgrading
-     * an already-installed app, confirms signing-certificate SHA-256 continuity before staging
+     * Verifies the downloaded APK's package ID, minimum Android version, pinned catalog signers
+     * (when configured), and signing-certificate SHA-256 continuity for updates before staging
      * into Android's PackageInstaller.
      */
-    private fun verifyDownloadedApk(apkFile: File, expectedPackageName: String, displayName: String) {
+    private fun verifyDownloadedApk(
+        apkFile: File,
+        expectedPackageName: String,
+        displayName: String,
+        expectedSigners: Set<String> = emptySet(),
+    ) {
         val pm = context.packageManager
         val archiveInfo = readArchivePackageInfo(pm, apkFile.absolutePath)
             ?: throw IllegalStateException("Downloaded $displayName update file is unreadable — please try again.")
@@ -494,9 +527,22 @@ class ApkInstaller(
             )
         }
 
+        val minSdk = archiveInfo.applicationInfo?.minSdkVersion ?: 0
+        if (minSdk > Build.VERSION.SDK_INT) {
+            throw IllegalStateException(
+                "$displayName needs a newer Android version than this tablet runs.",
+            )
+        }
+
+        val candidateDigests = extractSigningDigests(archiveInfo)
+        if (expectedSigners.isNotEmpty() && candidateDigests.isNotEmpty() && candidateDigests.none { it in expectedSigners }) {
+            throw SecurityException(
+                "$displayName failed a signature check — install cancelled for safety.",
+            )
+        }
+
         val installedInfo = readInstalledPackageInfo(pm, expectedPackageName) ?: return
         val installedDigests = extractSigningDigests(installedInfo)
-        val candidateDigests = extractSigningDigests(archiveInfo)
         if (!signaturesMatch(installedDigests, candidateDigests)) {
             throw SecurityException(
                 "$displayName was installed from another source (signed differently). Update it there instead.",
@@ -808,6 +854,40 @@ class ApkInstaller(
             } else {
                 "Bike Studio updated"
             }
+        }
+
+        private const val STORAGE_SAFETY_FLOOR_BYTES = 500L * 1024L * 1024L
+        private const val MIN_STAGING_HEADROOM_BYTES = 150L * 1024L * 1024L
+
+        fun hasEnoughStorageForDownload(availableBytes: Long, expectedSizeBytes: Long): Boolean {
+            val staging = maxOf(expectedSizeBytes.coerceAtLeast(0L) * 2L, MIN_STAGING_HEADROOM_BYTES)
+            return availableBytes >= STORAGE_SAFETY_FLOOR_BYTES + staging
+        }
+
+        fun readInstalledSigningDigests(pm: PackageManager, pkg: String): Set<String> {
+            val info = try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    @Suppress("DEPRECATION")
+                    pm.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES)
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.getPackageInfo(pkg, PackageManager.GET_SIGNATURES)
+                }
+            } catch (_: Exception) {
+                return emptySet()
+            }
+            val sigs: Array<Signature> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val signingInfo = info.signingInfo
+                when {
+                    signingInfo == null -> emptyArray()
+                    signingInfo.hasMultipleSigners() -> signingInfo.apkContentsSigners
+                    else -> signingInfo.signingCertificateHistory
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                info.signatures ?: emptyArray()
+            }
+            return sigs.map { sha256Hex(it.toByteArray()) }.toSet()
         }
 
         fun sha256Hex(bytes: ByteArray): String =

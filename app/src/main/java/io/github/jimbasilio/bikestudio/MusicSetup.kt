@@ -23,11 +23,14 @@ object MusicSetup {
 
     /** Metrolist's regular build. The "-foss" build can't update itself, so never match it. */
     val metrolist = TrackedApp(
+        id = "metrolist",
         packageName = PKG_METROLIST,
         displayName = "Metrolist",
         repo = "MetrolistGroup/Metrolist",
         assetRegex = Regex("^Metrolist\\.apk$"),
         minSdk = 24,
+        tier = CatalogTier.ESSENTIALS,
+        signerSha256 = setOf("e32c4f2efd7ee9548faee22e45a60425f7728a55a610fd5e8ab9364f74b7bcc9"),
     )
 
     /**

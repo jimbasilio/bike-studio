@@ -303,7 +303,7 @@ class UpdateDialogController(
 
         if (availableList.isNotEmpty()) {
             bodyContainer.addView(
-                StudioTheme.label(activity, "AVAILABLE TO INSTALL", 14f, StudioTheme.CYAN, bold = true).apply {
+                StudioTheme.label(activity, "RECOMMENDED FOR YOUR SETUP", 14f, StudioTheme.CYAN, bold = true).apply {
                     letterSpacing = 0.14f
                     setPadding(0, StudioTheme.dp(activity, 8), 0, StudioTheme.dp(activity, 10))
                 },
@@ -339,7 +339,7 @@ class UpdateDialogController(
         bodyContainer.addView(
             StudioTheme.label(
                 activity,
-                "Ride apps update here (Android asks you to confirm each install). For Netflix, Spotify, or music apps, tap More Apps.",
+                "Installed apps update here (Android asks you to confirm each install). To add new apps, tap More Apps.",
                 14f,
                 StudioTheme.MUTED,
             ).apply { setPadding(0, StudioTheme.dp(activity, 4), 0, 0) },
@@ -680,6 +680,8 @@ class UpdateDialogController(
                 "$installedLabel to ${AppUpdateEngine.formatVersionLabel(latest.tagName)}$countNote$dateNote" to StudioTheme.YELLOW
             }
 
+            status.managedElsewhere ->
+                "$installedLabel installed  ·  Signed differently — keep updating where you installed it" to StudioTheme.MUTED
             status.error != null -> "$installedLabel  ·  ${status.error}" to StudioTheme.ORANGE
             isInstalledBeta && !prefs.includeBetaUpdates ->
                 "$installedLabel installed  ·  Next full release will appear here" to StudioTheme.SUBTITLE
@@ -727,6 +729,17 @@ class UpdateDialogController(
                     leftMargin = StudioTheme.dp(activity, 14)
                 },
             )
+        } else if (status.managedElsewhere) {
+            val badge = StudioTheme.label(
+                activity,
+                "Managed elsewhere",
+                14f,
+                StudioTheme.MUTED,
+                bold = true,
+            ).apply {
+                setPadding(StudioTheme.dp(activity, 14), 0, StudioTheme.dp(activity, 6), 0)
+            }
+            topRow.addView(badge)
         } else if (status.isInstalled && status.latestRelease != null && status.error == null) {
             val badge = StudioTheme.label(
                 activity,

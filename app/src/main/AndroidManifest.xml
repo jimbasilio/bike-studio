@@ -31,6 +31,9 @@
         <package android:name="org.smarttube.stable" />
         <package android:name="com.metrolist.music" />
         <package android:name="com.limelight" />
+        <package android:name="com.smartspin2k.app" />
+        <package android:name="org.cagnulen.qdomyoszwift" />
+        <package android:name="com.doudar.openpelo" />
         <package android:name="dev.imranr.obtainium" />
         <package android:name="dev.imranr.obtainium.fdroid" />
         <package android:name="com.looker.droidify" />

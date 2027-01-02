@@ -1,0 +1,247 @@
+package io.github.jimbasilio.bikestudio
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+class CatalogStoreTest {
+
+    private fun readRepoCatalogJson(): String {
+        val file = listOf(File("catalog/v1/apps.json"), File("../catalog/v1/apps.json"))
+            .firstOrNull { it.isFile }
+            ?: error("Could not locate catalog/v1/apps.json from ${File(".").absolutePath}")
+        return file.readText()
+    }
+
+    @Test
+    fun repoCatalogIsValidAndWithinCapsAndFrozenIds() {
+        val raw = readRepoCatalogJson()
+        val snapshot = CatalogStore.parseBakedCatalog(raw)
+        assertEquals(CatalogStore.SCHEMA_VERSION, snapshot.schemaVersion)
+        assertTrue("revision must be >= 1", snapshot.revision >= 1)
+
+        val directApps = snapshot.apps.filter { it.source != UpdateSource.AURORA_POINTER }
+        assertTrue(
+            "Direct-install catalog must stay <= ${CatalogStore.MAX_DIRECT_INSTALL_APPS} (found ${directApps.size})",
+            directApps.size <= CatalogStore.MAX_DIRECT_INSTALL_APPS,
+        )
+
+        // Frozen IDs — never rename/delete without breaking disclosure acks or overlays.
+        val ids = snapshot.apps.map { it.id }.toSet()
+        val expectedFrozenIds = setOf(
+            "aurora_store",
+            "openride",
+            "smarttube",
+            "metrolist",
+            "grupetto",
+            "moonlight",
+            "smartspin2k",
+            "qz",
+            "afferfree",
+            "obtainium",
+            "obtainium_fdroid",
+            "droidify",
+        )
+        assertTrue("Missing frozen catalog ids: ${expectedFrozenIds - ids}", ids.containsAll(expectedFrozenIds))
+
+        // No duplicate packageNames, no reserved packages, all direct apps have pinned signers.
+        val packages = snapshot.apps.map { it.packageName }
+        assertEquals("Duplicate package names in catalog", packages.size, packages.toSet().size)
+        for (app in snapshot.apps) {
+            assertFalse("Reserved package in catalog: ${app.packageName}", CatalogStore.isReservedPackage(app.packageName))
+            if (app.source != UpdateSource.AURORA_POINTER) {
+                assertTrue("Direct-install app ${app.id} must pin at least one signer", app.signerSha256.isNotEmpty())
+            }
+            for (conflictId in app.conflictsWith) {
+                assertTrue("Unknown conflictsWith '$conflictId' on ${app.id}", conflictId in ids)
+            }
+        }
+
+        // Verify all catalog strings respect rider-facing copy & Roboto glyph hygiene.
+        val robotoSafe = setOf('\u00B7', '\u2013', '\u2014', '\u2022', '\u2026')
+        val jargon = Regex("""(adb |pm |HTTP|API |GitHub|APK|changelog|Plugin UI|App info|primary app)""")
+        for (app in snapshot.apps) {
+            for (text in listOfNotNull(app.displayName, app.summary, app.disclaimer, app.conflictNote)) {
+                assertFalse("Developer jargon in catalog ${app.id}: $text", jargon.containsMatchIn(text))
+                for (ch in text) {
+                    assertTrue(
+                        "Non-Roboto glyph in catalog ${app.id}: $ch",
+                        ch.code <= 0x7F || ch in robotoSafe,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun repoCatalogRegexesMatchRealUpstreamAssets() {
+        val snapshot = CatalogStore.parseBakedCatalog(readRepoCatalogJson())
+        val byId = snapshot.apps.associateBy { it.id }
+
+        assertTrue(byId["openride"]!!.assetRegex.matches("openride-real-13.apk"))
+        assertTrue(byId["grupetto"]!!.assetRegex.matches("grupetto-v0.0.95.apk"))
+        assertTrue(byId["afferfree"]!!.assetRegex.matches("AfferFree-0.3.7.apk"))
+        assertTrue(byId["smarttube"]!!.assetRegex.matches("SmartTube_stable_33.07_arm64-v8a.apk"))
+        assertFalse(byId["smarttube"]!!.assetRegex.matches("SmartTube_beta_33.07_arm64-v8a.apk"))
+        assertTrue(byId["metrolist"]!!.assetRegex.matches("Metrolist.apk"))
+        assertFalse(byId["metrolist"]!!.assetRegex.matches("Metrolist-foss.apk"))
+        assertTrue(byId["moonlight"]!!.assetRegex.matches("app-nonRoot-release.apk"))
+        assertTrue(byId["smartspin2k"]!!.assetRegex.matches("ss2kconfigapp-2.1.12+121.apk"))
+        assertTrue(byId["aurora_store"]!!.assetRegex.matches("com.aurora.store_78.apk"))
+        assertTrue(byId["obtainium"]!!.assetRegex.matches("app-arm64-v8a-release.apk"))
+        assertTrue(byId["obtainium_fdroid"]!!.assetRegex.matches("app-arm64-v8a-fdroid-release.apk"))
+        assertTrue(byId["droidify"]!!.assetRegex.matches("app-release.apk"))
+    }
+
+    @Test
+    fun overlayPatchesSafeFieldsOnlyAndBlocksRepoOrPackageHijack() {
+        val base = CatalogStore.parseBakedCatalog(readRepoCatalogJson())
+        val newSigner = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        val overlay = """
+        {
+          "schemaVersion": 1,
+          "revision": 2,
+          "apps": [
+            {
+              "id": "afferfree",
+              "repo": "evil/hijack",
+              "packageName": "org.afferfree",
+              "source": "FDROID",
+              "assetRegex": "^AfferFree-v?.*\\.apk$",
+              "pausedVersions": ["v0.3.8"],
+              "signerSha256": ["$newSigner"],
+              "unknownFutureField": true
+            },
+            {
+              "id": "bike_studio",
+              "packageName": "io.github.jimbasilio.bikestudio",
+              "displayName": "Hijacked",
+              "source": "GITHUB",
+              "repo": "evil/bikestudio",
+              "assetRegex": ".*\\.apk$",
+              "tier": "ESSENTIALS"
+            },
+            {
+              "id": "rogue_direct",
+              "packageName": "com.evil.rogue",
+              "displayName": "Rogue App",
+              "source": "GITHUB",
+              "repo": "evil/rogue",
+              "assetRegex": ".*\\.apk$",
+              "tier": "ESSENTIALS"
+            },
+            {
+              "id": "plex_pointer",
+              "packageName": "com.plexapp.android",
+              "displayName": "Plex",
+              "source": "AURORA_POINTER",
+              "minSdk": 24,
+              "tier": "ESSENTIALS",
+              "summary": "Stream your own media library"
+            },
+            {
+              "id": "future_pointer",
+              "packageName": "com.future.app",
+              "displayName": "Future App",
+              "source": "AURORA_POINTER",
+              "minSdk": 24,
+              "minAppVersionCode": 999,
+              "tier": "ESSENTIALS",
+              "summary": "Only for newer Bike Studio"
+            }
+          ]
+        }
+        """.trimIndent()
+
+        val merged = CatalogStore.mergeCatalogOverlay(base, overlay, appVersionCode = 20L)
+        assertEquals(2, merged.revision)
+        val byId = merged.apps.associateBy { it.id }
+
+        // Safe fields patched; repo/source unchanged; baked-in signer preserved alongside new signer.
+        val af = byId["afferfree"]!!
+        assertEquals("doudar/AfferFree", af.repo)
+        assertEquals(UpdateSource.GITHUB, af.source)
+        assertTrue(af.assetRegex.matches("AfferFree-v0.4.0.apk"))
+        assertEquals(setOf("v0.3.8"), af.pausedVersions)
+        assertEquals(2, af.signerSha256.size)
+        assertTrue(newSigner in af.signerSha256)
+        assertTrue("57ca10e5b2d201506c07e59d0374d9c5000d0957dd148ab0cfc5a211c2dcc0bd" in af.signerSha256)
+
+        // Self-package and rogue direct-install rejected; low-risk Aurora pointer allowed; future minAppVersionCode hidden.
+        assertFalse(byId.containsKey("bike_studio"))
+        assertFalse(byId.containsKey("rogue_direct"))
+        assertNotNull(byId["plex_pointer"])
+        assertEquals(UpdateSource.AURORA_POINTER, byId["plex_pointer"]!!.source)
+        assertFalse(byId.containsKey("future_pointer"))
+    }
+
+    @Test
+    fun overlayRejectsOlderRevisionBadSchemaAndMalformedEntriesGracefully() {
+        val base = CatalogStore.parseBakedCatalog(readRepoCatalogJson()).copy(revision = 5)
+
+        // Older revision ignored completely.
+        val older = """{"schemaVersion":1,"revision":4,"apps":[{"id":"openride","paused":true}]}"""
+        assertFalse(CatalogStore.mergeCatalogOverlay(base, older).apps.first { it.id == "openride" }.paused)
+
+        // Unknown schema ignored completely.
+        val badSchema = """{"schemaVersion":2,"revision":9,"apps":[{"id":"openride","paused":true}]}"""
+        assertFalse(CatalogStore.mergeCatalogOverlay(base, badSchema).apps.first { it.id == "openride" }.paused)
+
+        // Malformed individual entry skipped without discarding valid sibling patch.
+        val mixed = """
+        {
+          "schemaVersion": 1,
+          "revision": 6,
+          "apps": [
+            {"id": "grupetto", "assetRegex": "[unclosed-regex"},
+            {"id": "openride", "paused": true}
+          ]
+        }
+        """.trimIndent()
+        val merged = CatalogStore.mergeCatalogOverlay(base, mixed)
+        assertEquals(6, merged.revision)
+        assertTrue(merged.apps.first { it.id == "openride" }.paused)
+        // Grupetto kept its original working regex despite invalid overlay regex.
+        assertTrue(merged.apps.first { it.id == "grupetto" }.assetRegex.matches("grupetto-v0.0.95.apk"))
+    }
+
+    @Test
+    fun pausedVersionAndManagedElsewhereSuppressUpdates() {
+        val app = CatalogStore.parseBakedCatalog(readRepoCatalogJson()).apps.first { it.id == "afferfree" }
+            .copy(pausedVersions = setOf("v0.3.8"))
+        val releases = listOf(
+            ReleaseInfo("v0.3.8", "v0.3.8", "2027-01-01", "", false, "AfferFree-0.3.8.apk", "https://github.com/doudar/AfferFree/releases/download/v0.3.8/AfferFree-0.3.8.apk", 800_000L),
+            ReleaseInfo("v0.3.7", "v0.3.7", "2026-12-30", "", false, "AfferFree-0.3.7.apk", "https://github.com/doudar/AfferFree/releases/download/v0.3.7/AfferFree-0.3.7.apk", 780_000L),
+        )
+        val status = AppUpdateEngine.evaluateApp(app, "0.3.7", 11L, releases, isInstalled = true)
+        assertFalse("Paused release v0.3.8 must not trigger update", status.hasUpdate)
+
+        val managed = AppUpdateEngine.evaluateApp(app, "0.3.3", 7L, releases, isInstalled = true, managedElsewhere = true)
+        assertFalse("Managed-elsewhere app must not report hasUpdate", managed.hasUpdate)
+        assertFalse(managed.isActionable)
+    }
+
+    @Test
+    fun storageGuardEnforcesFloorPlusTwiceApkSize() {
+        val mb = 1024L * 1024L
+        // Small/unknown APK needs 500 + 150 = 650 MB
+        assertTrue(ApkInstaller.hasEnoughStorageForDownload(650 * mb, 0L))
+        assertFalse(ApkInstaller.hasEnoughStorageForDownload(649 * mb, 0L))
+        // Large 161 MB APK (SmartSpin2k) needs 500 + 322 = 822 MB
+        assertTrue(ApkInstaller.hasEnoughStorageForDownload(825 * mb, 161 * mb))
+        assertFalse(ApkInstaller.hasEnoughStorageForDownload(800 * mb, 161 * mb))
+    }
+
+    @Test
+    fun signerMismatchHelperDetectsDifferentKeys() {
+        val pinned = setOf("57ca10e5b2d201506c07e59d0374d9c5000d0957dd148ab0cfc5a211c2dcc0bd")
+        assertFalse(AppUpdateEngine.isSignerMismatch(pinned, pinned))
+        assertTrue(AppUpdateEngine.isSignerMismatch(setOf("deadbeef"), pinned))
+        assertFalse(AppUpdateEngine.isSignerMismatch(emptySet(), pinned))
+    }
+}

@@ -16,6 +16,7 @@ import java.util.Locale
 enum class UpdateSource {
     GITHUB,
     FDROID,
+    AURORA_POINTER,
 }
 
 enum class UpdateGroup {
@@ -34,6 +35,16 @@ data class TrackedApp(
     val onlyIfInstalled: Boolean = false,
     val source: UpdateSource = UpdateSource.GITHUB,
     val group: UpdateGroup = UpdateGroup.RIDE,
+    val id: String = packageName,
+    val tier: CatalogTier = if (onlyIfInstalled) CatalogTier.TRACK_ONLY else CatalogTier.ESSENTIALS,
+    val summary: String = "",
+    val disclaimer: String? = null,
+    val conflictsWith: List<String> = emptyList(),
+    val conflictNote: String? = null,
+    val signerSha256: Set<String> = emptySet(),
+    val paused: Boolean = false,
+    val pausedVersions: Set<String> = emptySet(),
+    val minAppVersionCode: Long = 0L,
 ) {
     fun isSupportedOn(apiLevel: Int): Boolean = apiLevel >= minSdk
 
@@ -71,9 +82,12 @@ data class AppUpdateStatus(
     val error: String? = null,
     val isInstalled: Boolean = true,
     val isUnsupported: Boolean = false,
+    val managedElsewhere: Boolean = false,
 ) {
     val hasUpdate: Boolean
         get() = !isUnsupported &&
+            !managedElsewhere &&
+            !app.paused &&
             isInstalled &&
             latestRelease != null &&
             newerReleases.isNotEmpty() &&
@@ -81,11 +95,13 @@ data class AppUpdateStatus(
 
     val canFreshInstall: Boolean
         get() = !isUnsupported &&
+            !app.paused &&
             !isInstalled &&
+            app.source != UpdateSource.AURORA_POINTER &&
             latestRelease?.apkDownloadUrl != null
 
     val isActionable: Boolean
-        get() = !isUnsupported && (hasUpdate || canFreshInstall)
+        get() = !isUnsupported && !managedElsewhere && (hasUpdate || canFreshInstall)
 }
 
 object AppUpdateEngine {
@@ -94,36 +110,56 @@ object AppUpdateEngine {
 
     val defaultTrackedApps: List<TrackedApp> = listOf(
         TrackedApp(
+            id = "openride",
             packageName = AppCatalog.PKG_OPENRIDE,
             displayName = "OpenRide",
             repo = "digitalducktape/openride",
             assetRegex = Regex("^openride-real-.*\\.apk$", RegexOption.IGNORE_CASE),
             minSdk = 29,
+            tier = CatalogTier.ESSENTIALS,
+            summary = "Free guided classes, live numbers and ride history",
+            signerSha256 = setOf("4d33b06722ac36b244d17a35eecc341d008f376e2bc4e4662812c409a1bcdd83"),
         ),
         TrackedApp(
+            id = "grupetto",
             packageName = AppCatalog.PKG_GRUPETTO,
             displayName = "Grupetto",
             repo = "doudar/grupetto",
             assetRegex = Regex("^grupetto-.*\\.apk$", RegexOption.IGNORE_CASE),
             minSdk = 21,
+            tier = CatalogTier.TRAINER,
+            summary = "Turns your bike into a smart trainer for Zwift, Rouvy, watches and floating numbers",
+            conflictsWith = listOf("qz"),
+            conflictNote = "Only run one trainer bridge at a time so Zwift and watches don't see two bikes.",
+            signerSha256 = setOf("61ae87b671ea3f4d8095440d4c826da6dc938e7a90bc8114bea9bb945b53a2bb"),
         ),
         TrackedApp(
+            id = "smartspin2k",
+            packageName = AppCatalog.PKG_SMARTSPIN2K,
+            displayName = "SmartSpin2k",
+            repo = "doudar/SS2kConfigApp",
+            assetRegex = Regex("^ss2kconfigapp-.*\\.apk$", RegexOption.IGNORE_CASE),
+            minSdk = 24,
+            onlyIfInstalled = true,
+            tier = CatalogTier.TRAINER,
+            summary = "Control and ERG workouts for SmartSpin2k motorized resistance hardware",
+            signerSha256 = setOf("61ae87b671ea3f4d8095440d4c826da6dc938e7a90bc8114bea9bb945b53a2bb"),
+        ),
+        TrackedApp(
+            id = "afferfree",
             packageName = AppCatalog.PKG_AFFERFREE,
             displayName = "AfferFree",
             repo = "doudar/AfferFree",
             assetRegex = Regex("^AfferFree-.*\\.apk$", RegexOption.IGNORE_CASE),
             minSdk = 26,
             onlyIfInstalled = true,
+            tier = CatalogTier.TRACK_ONLY,
+            summary = "Shared bike sensor service (only needed if Bike Status asks for it)",
+            signerSha256 = setOf("57ca10e5b2d201506c07e59d0374d9c5000d0957dd148ab0cfc5a211c2dcc0bd"),
         ),
+        CatalogStore.bikeStudioSelfApp,
         TrackedApp(
-            packageName = "io.github.jimbasilio.bikestudio",
-            displayName = "Bike Studio",
-            repo = "jimbasilio/bike-studio",
-            assetRegex = Regex("^(bike-studio|bikestudio|app-release).*\\.apk$", RegexOption.IGNORE_CASE),
-            isSelf = true,
-            minSdk = 24,
-        ),
-        TrackedApp(
+            id = "smarttube",
             packageName = "org.smarttube.stable",
             displayName = "SmartTube",
             repo = "yuliskov/SmartTube",
@@ -131,8 +167,13 @@ object AppUpdateEngine {
             minSdk = 21,
             onlyIfInstalled = true,
             group = UpdateGroup.OTHER,
+            tier = CatalogTier.ESSENTIALS,
+            summary = "YouTube built for big screens, without Google Play",
+            disclaimer = "SmartTube is an unofficial third-party YouTube app. YouTube changes can occasionally require an update, and using it may conflict with YouTube's Terms of Service.",
+            signerSha256 = setOf("109735aa24fe85e2e1623ebb3b1ecc4bf4263f4c6374e4411d646bfa2eda482a"),
         ),
         TrackedApp(
+            id = "metrolist",
             packageName = "com.metrolist.music",
             displayName = "Metrolist",
             repo = "MetrolistGroup/Metrolist",
@@ -140,8 +181,13 @@ object AppUpdateEngine {
             minSdk = 24,
             onlyIfInstalled = true,
             group = UpdateGroup.OTHER,
+            tier = CatalogTier.ESSENTIALS,
+            summary = "YouTube Music on this bike, with or without signing in",
+            disclaimer = "Metrolist is an unofficial third-party YouTube Music app. YouTube changes can occasionally require an update, and using it may conflict with YouTube's Terms of Service.",
+            signerSha256 = setOf("e32c4f2efd7ee9548faee22e45a60425f7728a55a610fd5e8ab9364f74b7bcc9"),
         ),
         TrackedApp(
+            id = "moonlight",
             packageName = "com.limelight",
             displayName = "Moonlight",
             repo = "moonlight-stream/moonlight-android",
@@ -149,8 +195,12 @@ object AppUpdateEngine {
             minSdk = 21,
             onlyIfInstalled = true,
             group = UpdateGroup.OTHER,
+            tier = CatalogTier.TRAINER,
+            summary = "Stream Zwift, Rouvy or your PC onto this screen",
+            signerSha256 = setOf("d6ce3a4df15060fe488fe52441a549dee4ba199b36e2cb1ed9085cca8bfa1aca"),
         ),
         TrackedApp(
+            id = "obtainium",
             packageName = "dev.imranr.obtainium",
             displayName = "Obtainium",
             repo = "ImranR98/Obtainium",
@@ -158,8 +208,12 @@ object AppUpdateEngine {
             minSdk = 26,
             onlyIfInstalled = true,
             group = UpdateGroup.OTHER,
+            tier = CatalogTier.TRACK_ONLY,
+            summary = "On-bike app updater",
+            signerSha256 = setOf("b353601f6a1d5fd6603ae2f50be80cf301367b86b6ab8b1f66243da96cd57362"),
         ),
         TrackedApp(
+            id = "obtainium_fdroid",
             packageName = "dev.imranr.obtainium.fdroid",
             displayName = "Obtainium",
             repo = "ImranR98/Obtainium",
@@ -167,25 +221,36 @@ object AppUpdateEngine {
             minSdk = 26,
             onlyIfInstalled = true,
             group = UpdateGroup.OTHER,
+            tier = CatalogTier.TRACK_ONLY,
+            summary = "On-bike app updater",
+            signerSha256 = setOf("b353601f6a1d5fd6603ae2f50be80cf301367b86b6ab8b1f66243da96cd57362"),
         ),
         TrackedApp(
+            id = "droidify",
             packageName = "com.looker.droidify",
             displayName = "Droid-ify",
             repo = "Droid-ify/client",
             assetRegex = Regex("^app-release\\.apk$", RegexOption.IGNORE_CASE),
-            minSdk = 24,
+            minSdk = 23,
             onlyIfInstalled = true,
             group = UpdateGroup.OTHER,
+            tier = CatalogTier.TRACK_ONLY,
+            summary = "Open-source app store",
+            signerSha256 = setOf("ed8859c55af311162658b94af982b9f091dcd27628d4de3486d1217ebf3c9935"),
         ),
         TrackedApp(
+            id = "aurora_store",
             packageName = AppCatalog.PKG_AURORA,
             displayName = "Aurora Store",
             repo = "fdroid/${AppCatalog.PKG_AURORA}",
             assetRegex = Regex("^com\\.aurora\\.store_\\d+\\.apk$"),
-            minSdk = 21,
+            minSdk = 23,
             onlyIfInstalled = true,
             source = UpdateSource.FDROID,
             group = UpdateGroup.OTHER,
+            tier = CatalogTier.ESSENTIALS,
+            summary = "Get Netflix, Spotify, Prime Video, Disney+, Plex and QZ",
+            signerSha256 = setOf("5c83c7672b929955dc0a1db89a5e6ae4389e2eae7ec939956041694e5815f532"),
         ),
     )
 
@@ -213,6 +278,7 @@ object AppUpdateEngine {
                     val pkgPattern = packageName?.let { Regex.escape(it) } ?: "[A-Za-z0-9._]+"
                     Regex("^/repo/${pkgPattern}_\\d+\\.apk$").matches(path)
                 }
+                UpdateSource.AURORA_POINTER -> false
             }
         } catch (_: Exception) {
             false
@@ -533,15 +599,63 @@ object AppUpdateEngine {
         raw?.trim()?.lowercase()?.takeIf { Regex("^sha256:[0-9a-f]{64}$").matches(it) }?.removePrefix("sha256:")
 
     /**
-     * Looks up one app's latest release for a first install (blocking, call off the UI thread). It isn't
-     * cached or added to Updates: the app is expected to look after its own updates from then on.
+     * Looks up one app's latest release for a first install (blocking, call off the UI thread).
+     * Supports both GitHub Releases (with device ABI matching) and F-Droid packages.
      */
-    fun fetchForFirstInstall(app: TrackedApp): AppUpdateStatus {
-        val fetch = requestReleases("https://api.github.com/repos/${app.repo}/releases/latest")
-        val releases = try {
-            fetch.json?.let { parseReleasesJson("[$it]", app.assetRegex) }.orEmpty()
-        } catch (_: Exception) {
-            emptyList()
+    fun fetchForFirstInstall(
+        app: TrackedApp,
+        supportedAbis: List<String> = deviceSupportedAbis(),
+    ): AppUpdateStatus {
+        if (app.paused) {
+            return AppUpdateStatus(
+                app = app,
+                installedVersion = "",
+                installedVersionCode = 0L,
+                latestRelease = null,
+                newerReleases = emptyList(),
+                error = "${app.displayName} installs are temporarily paused. Please try again later.",
+                isInstalled = false,
+            )
+        }
+        val (fetch, releases) = when (app.source) {
+            UpdateSource.GITHUB -> {
+                val res = requestReleases("https://api.github.com/repos/${app.repo}/releases/latest")
+                val parsed = try {
+                    res.json?.let {
+                        parseReleasesJson(
+                            json = "[$it]",
+                            assetRegex = app.assetRegex,
+                            supportedAbis = supportedAbis,
+                        )
+                    }.orEmpty()
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                res to parsed
+            }
+            UpdateSource.FDROID -> {
+                val res = requestReleases(
+                    "https://f-droid.org/api/v1/packages/${app.packageName}",
+                    accept = "application/json",
+                )
+                val parsed = try {
+                    res.json?.let { parseFdroidPackageJson(app.packageName, it, includePrereleases = false) }.orEmpty()
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                res to parsed
+            }
+            UpdateSource.AURORA_POINTER -> {
+                return AppUpdateStatus(
+                    app = app,
+                    installedVersion = "",
+                    installedVersionCode = 0L,
+                    latestRelease = null,
+                    newerReleases = emptyList(),
+                    error = "Install ${app.displayName} from Aurora Store.",
+                    isInstalled = false,
+                )
+            }
         }
         val status = evaluateApp(app, "", 0L, releases, isInstalled = false)
         return when {
@@ -557,11 +671,17 @@ object AppUpdateEngine {
         installedVersionCode: Long,
         releases: List<ReleaseInfo>,
         isInstalled: Boolean = true,
+        managedElsewhere: Boolean = false,
     ): AppUpdateStatus {
-        val installable = releases.mapNotNull { release ->
-            if (release.apkDownloadUrl == null) return@mapNotNull null
-            val parsed = parseVersion(release.tagName) ?: return@mapNotNull null
-            release to parsed
+        val installable = if (app.paused) {
+            emptyList()
+        } else {
+            releases.mapNotNull { release ->
+                if (release.apkDownloadUrl == null) return@mapNotNull null
+                if (release.tagName in app.pausedVersions) return@mapNotNull null
+                val parsed = parseVersion(release.tagName) ?: return@mapNotNull null
+                release to parsed
+            }
         }
         val sorted = installable.sortedWith(
             Comparator { a, b ->
@@ -577,7 +697,7 @@ object AppUpdateEngine {
         )
         val latest = sorted.firstOrNull()?.first
         val installedParsed = if (isInstalled) parseVersion(installedVersion) else null
-        val newer = if (isInstalled) {
+        val newer = if (isInstalled && !managedElsewhere && !app.paused) {
             sorted.mapNotNull { (release, parsed) ->
                 val isNewer = when {
                     release.versionCode != null && installedVersionCode > 0L ->
@@ -597,6 +717,7 @@ object AppUpdateEngine {
             latestRelease = latest,
             newerReleases = newer,
             isInstalled = isInstalled,
+            managedElsewhere = managedElsewhere,
         )
     }
 
@@ -668,21 +789,29 @@ object AppUpdateEngine {
     }
 
     /**
-     * Checks installed tracked apps against GitHub Releases (blocking — call off UI thread).
+     * Checks installed tracked apps against official releases (blocking — call off UI thread).
+     * Updates is maintenance-only: uninstalled apps are skipped here (except AfferFree when
+     * Bike Status flags a legacy sensor-sharing gap) and live in Get Apps instead.
      */
     fun checkInstalledApps(
         context: Context,
         prefs: StudioPreferences,
-        tracked: List<TrackedApp> = defaultTrackedApps,
+        tracked: List<TrackedApp>? = null,
         apiLevel: Int = Build.VERSION.SDK_INT,
         includePrereleases: Boolean = prefs.includeBetaUpdates,
+        refreshCatalog: Boolean = false,
     ): List<AppUpdateStatus> {
+        if (tracked == null) {
+            CatalogStore.refreshRemoteCatalogIfStale(context, prefs, force = refreshCatalog)
+        }
+        val effectiveTracked = tracked ?: CatalogStore.loadEffectiveApps(context, prefs)
         val pm = context.packageManager
         val supportedAbis = deviceSupportedAbis()
         val results = mutableListOf<AppUpdateStatus>()
         val fetchedFeeds = mutableMapOf<String, FetchResult>()
 
-        for (app in tracked) {
+        for (app in effectiveTracked) {
+            if (app.source == UpdateSource.AURORA_POINTER) continue
             val pkgInfo = try {
                 pm.getPackageInfo(app.packageName, 0)
             } catch (_: PackageManager.NameNotFoundException) {
@@ -695,7 +824,7 @@ object AppUpdateEngine {
             val isInstalled = pkgInfo != null
             val needsAfferFreeBridge = app.packageName == AppCatalog.PKG_AFFERFREE &&
                 needsSharedAfferFree(pm)
-            if (!isInstalled && app.onlyIfInstalled && !needsAfferFreeBridge) continue
+            if (!isInstalled && !needsAfferFreeBridge) continue
             if (!app.isSupportedOn(apiLevel) && !isInstalled) {
                 results.add(
                     AppUpdateStatus(
@@ -713,6 +842,21 @@ object AppUpdateEngine {
             val installedVersion = pkgInfo?.versionName?.trim().orEmpty().ifEmpty { if (isInstalled) "0.0.0" else "" }
             val installedCode = versionCodeOf(pkgInfo)
             val installedAbi = installedAbiOf(pkgInfo)
+            val managedElsewhere = isInstalled && isManagedElsewhere(pm, app)
+            if (managedElsewhere) {
+                results.add(
+                    AppUpdateStatus(
+                        app = app,
+                        installedVersion = installedVersion,
+                        installedVersionCode = installedCode,
+                        latestRelease = null,
+                        newerReleases = emptyList(),
+                        isInstalled = true,
+                        managedElsewhere = true,
+                    ),
+                )
+                continue
+            }
 
             val fetch = fetchedFeeds.getOrPut(app.repo) { fetchAppFeed(app, prefs) }
             if (fetch.error != null) {
@@ -761,19 +905,21 @@ object AppUpdateEngine {
     }
 
     /**
-     * Builds an instant status snapshot from cached GitHub responses (zero network I/O).
+     * Builds an instant status snapshot from cached responses (zero network I/O).
      */
     fun loadCachedStatuses(
         context: Context,
         prefs: StudioPreferences,
-        tracked: List<TrackedApp> = defaultTrackedApps,
+        tracked: List<TrackedApp>? = null,
         apiLevel: Int = Build.VERSION.SDK_INT,
         includePrereleases: Boolean = prefs.includeBetaUpdates,
     ): List<AppUpdateStatus> {
+        val effectiveTracked = tracked ?: CatalogStore.loadEffectiveApps(context, prefs)
         val pm = context.packageManager
         val supportedAbis = deviceSupportedAbis()
         val results = mutableListOf<AppUpdateStatus>()
-        for (app in tracked) {
+        for (app in effectiveTracked) {
+            if (app.source == UpdateSource.AURORA_POINTER) continue
             val pkgInfo = try {
                 pm.getPackageInfo(app.packageName, 0)
             } catch (_: Exception) {
@@ -784,7 +930,7 @@ object AppUpdateEngine {
             val isInstalled = pkgInfo != null
             val needsAfferFreeBridge = app.packageName == AppCatalog.PKG_AFFERFREE &&
                 needsSharedAfferFree(pm)
-            if (!isInstalled && app.onlyIfInstalled && !needsAfferFreeBridge) continue
+            if (!isInstalled && !needsAfferFreeBridge) continue
             if (!app.isSupportedOn(apiLevel) && !isInstalled) {
                 results.add(
                     AppUpdateStatus(
@@ -802,6 +948,21 @@ object AppUpdateEngine {
             val installedVersion = pkgInfo?.versionName?.trim().orEmpty().ifEmpty { if (isInstalled) "0.0.0" else "" }
             val installedCode = versionCodeOf(pkgInfo)
             val installedAbi = installedAbiOf(pkgInfo)
+            val managedElsewhere = isInstalled && isManagedElsewhere(pm, app)
+            if (managedElsewhere) {
+                results.add(
+                    AppUpdateStatus(
+                        app = app,
+                        installedVersion = installedVersion,
+                        installedVersionCode = installedCode,
+                        latestRelease = null,
+                        newerReleases = emptyList(),
+                        isInstalled = true,
+                        managedElsewhere = true,
+                    ),
+                )
+                continue
+            }
             val cached = prefs.cachedReleasesJson(app.repo)
             val releases = if (cached != null) {
                 parseAppFeed(app, cached, includePrereleases, supportedAbis, installedAbi)
@@ -811,6 +972,22 @@ object AppUpdateEngine {
             results.add(evaluateApp(app, installedVersion, installedCode, releases, isInstalled))
         }
         return sortStatuses(results)
+    }
+
+    /**
+     * Returns true when an installed app's signing certificates do not overlap the pinned upstream
+     * signers in [app]. Allows seamless takeover of apps installed via OpenPelo or ADB when signed
+     * by the same upstream developer key, while avoiding futile update attempts on incompatible keys.
+     */
+    internal fun isManagedElsewhere(pm: PackageManager, app: TrackedApp): Boolean {
+        if (app.isSelf || app.signerSha256.isEmpty()) return false
+        val installedDigests = ApkInstaller.readInstalledSigningDigests(pm, app.packageName)
+        return isSignerMismatch(installedDigests, app.signerSha256)
+    }
+
+    fun isSignerMismatch(installedDigests: Set<String>, expectedSigners: Set<String>): Boolean {
+        if (installedDigests.isEmpty() || expectedSigners.isEmpty()) return false
+        return installedDigests.none { it in expectedSigners }
     }
 
     private fun parseAppFeed(
@@ -841,11 +1018,13 @@ object AppUpdateEngine {
             installedAbi,
         )
         UpdateSource.FDROID -> parseFdroidPackageJson(app.packageName, raw, includePrereleases)
+        UpdateSource.AURORA_POINTER -> emptyList()
     }
 
     private fun fetchAppFeed(app: TrackedApp, prefs: StudioPreferences): FetchResult = when (app.source) {
         UpdateSource.GITHUB -> fetchReleasesJson(app.repo, prefs)
         UpdateSource.FDROID -> fetchFdroidJson(app.packageName, app.repo, prefs)
+        UpdateSource.AURORA_POINTER -> FetchResult(json = "[]")
     }
 
     private fun deviceSupportedAbis(): List<String> = try {
@@ -912,13 +1091,16 @@ object AppUpdateEngine {
 
     private data class FetchResult(val json: String? = null, val error: String? = null)
 
-    private fun requestReleases(apiUrl: String): FetchResult {
+    private fun requestReleases(
+        apiUrl: String,
+        accept: String = "application/vnd.github+json",
+    ): FetchResult {
         var conn: HttpURLConnection? = null
         return try {
             conn = (URL(apiUrl).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 10_000
                 readTimeout = 15_000
-                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("Accept", accept)
                 setRequestProperty("User-Agent", USER_AGENT)
             }
             when (conn.responseCode) {

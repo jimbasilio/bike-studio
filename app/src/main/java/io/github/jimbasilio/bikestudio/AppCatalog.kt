@@ -48,6 +48,9 @@ object AppCatalog {
     const val PKG_GRUPETTO = "com.spop.poverlay"
     const val PKG_GRUPETTO_BETA = "com.spop.poverlay.beta"
     const val PKG_AFFERFREE = "org.afferfree"
+    const val PKG_SMARTSPIN2K = "com.smartspin2k.app"
+    const val PKG_QZ = "org.cagnulen.qdomyoszwift"
+    const val PKG_OPENPELO = "com.doudar.openpelo"
     const val PKG_OPENPELO_STREAMS = "com.doudar.openpelo.streams"
     const val PKG_PELOTON_ACTIVITY = "com.peloton.activity"
     const val PKG_PELOTON_APP = "com.onepeloton.callisto"
@@ -107,12 +110,14 @@ object AppCatalog {
         "com.mywhoosh.whooshgame" to CuratedMeta("MyWhoosh", AppCategory.RIDE, StudioTheme.CYAN, 46),
         "com.rouvy.app" to CuratedMeta("ROUVY", AppCategory.RIDE, StudioTheme.RED, 47),
         PKG_OPENPELO_STREAMS to CuratedMeta(category = AppCategory.RIDE, accent = StudioTheme.CYAN, defaultPriority = 48, subtitle = "Moonlight"),
-        "org.cagnulen.qdomyoszwift" to CuratedMeta("QZ", AppCategory.RIDE, StudioTheme.CYAN, 135),
+        PKG_SMARTSPIN2K to CuratedMeta("SmartSpin2k", AppCategory.RIDE, StudioTheme.CYAN, 49, subtitle = "Smart Resistance"),
+        PKG_QZ to CuratedMeta("QZ", AppCategory.RIDE, StudioTheme.CYAN, 135),
 
         // Tools
         "com.android.settings" to CuratedMeta("Settings", AppCategory.TOOLS, StudioTheme.MUTED, 500),
         PKG_AFFERFREE to CuratedMeta("AfferFree", AppCategory.TOOLS, StudioTheme.CYAN, 502, subtitle = "Bike Sensor Driver", autoPin = false),
         "com.aurora.store" to CuratedMeta("Aurora Store", AppCategory.TOOLS, StudioTheme.CYAN, 505, subtitle = "App Store", autoPin = false),
+        PKG_OPENPELO to CuratedMeta("OpenPelo", AppCategory.TOOLS, StudioTheme.LAVENDER, 506, subtitle = "Toolbox", autoPin = false),
         "dev.imranr.obtainium" to CuratedMeta("Obtainium", AppCategory.TOOLS, StudioTheme.LAVENDER, 506, subtitle = "App Updater", autoPin = false),
         "dev.imranr.obtainium.fdroid" to CuratedMeta("Obtainium", AppCategory.TOOLS, StudioTheme.LAVENDER, 506, subtitle = "App Updater", autoPin = false),
         "org.fdroid.fdroid" to CuratedMeta("F-Droid", AppCategory.TOOLS, StudioTheme.CYAN, 507, subtitle = "Community Apps", autoPin = false),
@@ -172,7 +177,8 @@ object AppCatalog {
         "com.mywhoosh.whooshgame",
         "com.rouvy.app",
         PKG_OPENPELO_STREAMS,
-        "org.cagnulen.qdomyoszwift",
+        PKG_SMARTSPIN2K,
+        PKG_QZ,
     )
 
     /**
@@ -391,11 +397,12 @@ object AppCatalog {
 
     private val appStorePriority: Map<String, Int> = mapOf(
         "com.aurora.store" to 0,
-        "dev.imranr.obtainium" to 1,
-        "dev.imranr.obtainium.fdroid" to 2,
-        "com.looker.droidify" to 3,
-        "com.machiav3lli.fdroid" to 4,
-        "org.fdroid.fdroid" to 5,
+        PKG_OPENPELO to 1,
+        "dev.imranr.obtainium" to 2,
+        "dev.imranr.obtainium.fdroid" to 3,
+        "com.looker.droidify" to 4,
+        "com.machiav3lli.fdroid" to 5,
+        "org.fdroid.fdroid" to 6,
     )
 
     /**
@@ -411,6 +418,7 @@ object AppCatalog {
     /** Plain-English description of what everyday apps live in a given companion store. */
     fun appStoreDescription(packageName: String): String = when (packageName) {
         "com.aurora.store" -> "Find and update everyday apps like Netflix, Spotify, and Prime Video"
+        PKG_OPENPELO -> "Power-user Peloton toolbox and extra community apps"
         "dev.imranr.obtainium", "dev.imranr.obtainium.fdroid" ->
             "Keep community apps like SmartTube and Metrolist up to date"
         else -> "Install and update community streaming, music, and utility apps"
