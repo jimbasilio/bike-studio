@@ -44,7 +44,7 @@ No AI app? [Set it up yourself](docs/SETUP.md#set-it-up-without-ai) with a point
 
 **Does this cancel my membership?** No. Billing is between you and Peloton, so cancel with them if you want to stop paying.
 
-**Can I still take Peloton's own classes?** Not while Peloton's screens are turned off, which setup recommends so they don't pop up when the bike wakes. Restore Peloton's home screen to get them back.
+**Can I still take Peloton's own classes?** If you leave Peloton enabled and your bike lets other apps open it, tap **All Apps → Peloton**. The recommended sleep/wake protection turns it off. You can [restore Peloton Home](docs/HELP.md#go-back-to-pelotons-home-screen) anytime.
 
 **Will it work on my bike?** It's tested on the Bike+. It's also built for the original Bike's touchscreen, but nobody has confirmed that yet. OpenRide needs Android 10 or newer; your assistant checks before it installs anything.
 

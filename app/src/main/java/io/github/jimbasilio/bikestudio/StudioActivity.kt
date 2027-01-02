@@ -545,7 +545,7 @@ class StudioActivity : Activity() {
 
     private fun refreshState() {
         val previousApps = installedApps
-        installedApps = AppCatalog.discoverInstalled(packageManager)
+        installedApps = AppCatalog.discoverInstalled(this)
         prefs.migrateStreamPins(installedApps, packageManager)
         // OpenPelo can enable or disable aliases while the All Apps grid is visible.
         if (allAppsOverlay?.isOpen() == true &&

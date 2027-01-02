@@ -92,12 +92,41 @@ class AppCatalogTest {
     }
 
     @Test
-    fun `hides peloton internals and self packages`() {
-        assertTrue(AppCatalog.isHiddenPackage("com.peloton.activity"))
+    fun `only the two Peloton ride apps are exceptions to the hidden prefixes`() {
+        assertFalse(AppCatalog.isHiddenPackage("com.peloton.activity"))
+        assertFalse(AppCatalog.isHiddenPackage("com.onepeloton.callisto"))
+        assertTrue(AppCatalog.isHiddenPackage("com.peloton.launcher"))
         assertTrue(AppCatalog.isHiddenPackage("com.onepeloton.systempluginui"))
+        assertTrue(AppCatalog.isHiddenPackage("com.peloton.activity.service"))
+        assertTrue(AppCatalog.isHiddenPackage("com.onepeloton.callisto.beta"))
         assertTrue(AppCatalog.isHiddenPackage("io.github.jimbasilio.bikestudio"))
         assertFalse(AppCatalog.isHiddenPackage("com.netflix.mediaclient"))
         assertFalse(AppCatalog.isHiddenPackage(AppCatalog.PKG_OPENRIDE))
+    }
+
+    @Test
+    fun `Peloton apps have distinct ride tiles and require an explicit Home choice`() {
+        val apps = listOf(AppCatalog.PKG_PELOTON_ACTIVITY, AppCatalog.PKG_PELOTON_APP).map { pkg ->
+            val (label, category, accent) = AppCatalog.classify(pkg, "Peloton", null)
+            InstalledApp(pkg, "$pkg.Main", label, category, accent)
+        }
+        assertEquals(listOf("Peloton", "Peloton App"), AppCatalog.allAppsOrdered(apps).map { it.label })
+        assertTrue(apps.all { it.category == AppCategory.RIDE })
+        assertTrue(AppCatalog.defaultPinned(apps).isEmpty())
+        assertEquals(apps, AppCatalog.shelfCandidates(apps))
+        for (app in apps) {
+            val installed = listOf(app)
+            assertEquals(
+                HeroResolution.ChoosePrimary,
+                AppCatalog.resolveHero(null, OpenRideVariant.STANDARD, installed, 30),
+            )
+            val chosen = AppCatalog.resolveHero(app.launchKey, OpenRideVariant.STANDARD, installed, 30)
+            assertEquals(app, (chosen as HeroResolution.Resolved).app)
+            assertEquals(
+                HeroResolution.ChoosePrimary,
+                AppCatalog.resolveHero(app.launchKey, OpenRideVariant.STANDARD, emptyList(), 30),
+            )
+        }
     }
 
     @Test

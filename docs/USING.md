@@ -23,6 +23,12 @@ Tap **Customize** to change the main card or show 3 or 5 favorites. You can also
 
 ![All Apps](images/all-apps.png)
 
+### Open Peloton
+
+Look for **Peloton** in **All Apps** if you left the bike's class app enabled. It appears when the bike lets other apps open it. If you also installed the separate **Peloton App**, it has its own tile. You can pin either one with **Customize**.
+
+Sleep/wake protection turns off the bike's class app. To return to Peloton's original setup, [restore Peloton Home](HELP.md#go-back-to-pelotons-home-screen).
+
 ### Pin a game from OpenPelo Streams
 
 If you set up PC game streaming with OpenPelo Streams and Moonlight, each game you enable appears as its own tile in **All Apps**. To pin one, tap **Customize**, tap a favorite or the main card, choose the game, then tap **Save**. You can pin several games at once, and each streamed tile shows **Moonlight** underneath.

@@ -1,6 +1,7 @@
 package io.github.jimbasilio.bikestudio
 
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
@@ -49,6 +50,7 @@ object AppCatalog {
     const val PKG_AFFERFREE = "org.afferfree"
     const val PKG_OPENPELO_STREAMS = "com.doudar.openpelo.streams"
     const val PKG_PELOTON_ACTIVITY = "com.peloton.activity"
+    const val PKG_PELOTON_APP = "com.onepeloton.callisto"
     const val PKG_PELOTON_LAUNCHER = "com.peloton.launcher"
     const val PKG_PELOTON_PLUGIN_UI = "com.onepeloton.systempluginui"
 
@@ -99,6 +101,8 @@ object AppCatalog {
         PKG_OPENRIDE_BETA to CuratedMeta("OpenRide Beta", AppCategory.RIDE, StudioTheme.LAVENDER, 110),
         PKG_GRUPETTO to CuratedMeta("Grupetto", AppCategory.RIDE, StudioTheme.ORANGE, 5, subtitle = "Ride Stats"),
         PKG_GRUPETTO_BETA to CuratedMeta("Grupetto Beta", AppCategory.RIDE, StudioTheme.ORANGE, 125, subtitle = "Ride Stats"),
+        PKG_PELOTON_ACTIVITY to CuratedMeta("Peloton", AppCategory.RIDE, StudioTheme.RED, autoPin = false),
+        PKG_PELOTON_APP to CuratedMeta("Peloton App", AppCategory.RIDE, StudioTheme.RED, autoPin = false),
         "com.zwift.zwiftgame" to CuratedMeta("Zwift", AppCategory.RIDE, StudioTheme.ORANGE, 45),
         "com.mywhoosh.whooshgame" to CuratedMeta("MyWhoosh", AppCategory.RIDE, StudioTheme.CYAN, 46),
         "com.rouvy.app" to CuratedMeta("ROUVY", AppCategory.RIDE, StudioTheme.RED, 47),
@@ -118,6 +122,9 @@ object AppCatalog {
         "com.teslacoilsw.launcher" to CuratedMeta("Nova Launcher", AppCategory.TOOLS, StudioTheme.MUTED, 511),
     )
 
+    // Only these two ride apps can appear. Keep Peloton Home and system services hidden.
+    private val pelotonRidePackages = setOf(PKG_PELOTON_ACTIVITY, PKG_PELOTON_APP)
+
     private val hiddenPrefixes = listOf(
         "com.peloton.",
         "com.onepeloton.",
@@ -133,7 +140,7 @@ object AppCatalog {
     )
 
     fun isHiddenPackage(packageName: String): Boolean =
-        hiddenPrefixes.any { packageName == it || packageName.startsWith(it) }
+        packageName !in pelotonRidePackages && hiddenPrefixes.any { packageName.startsWith(it) }
 
     fun classify(packageName: String, rawLabel: String, androidCategory: Int?): Triple<String, AppCategory, Int> {
         curated[packageName]?.let { meta ->
@@ -416,7 +423,8 @@ object AppCatalog {
     internal fun launchKey(pkg: String, activity: String?): String =
         if (usesActivityLaunchKey(pkg) && activity != null) "$pkg/$activity" else pkg
 
-    fun discoverInstalled(pm: PackageManager): List<InstalledApp> {
+    fun discoverInstalled(context: Context): List<InstalledApp> {
+        val pm = context.packageManager
         val byKey = linkedMapOf<String, InstalledApp>()
         val intents = listOf(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
@@ -430,6 +438,12 @@ object AppCatalog {
                 val activity = curated[pkg]?.explicitActivity ?: ai.name
                 val key = launchKey(pkg, activity)
                 if (isHiddenPackage(pkg) || byKey.containsKey(key)) continue
+                if (pkg in pelotonRidePackages) {
+                    // The query already respects runtime overrides of a component's manifest default.
+                    if (!ai.exported || !ai.applicationInfo.enabled) continue
+                    val permission = ai.permission
+                    if (permission != null && context.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) continue
+                }
                 val rawLabel = ri.loadLabel(pm)?.toString()?.trim().orEmpty().ifEmpty { pkg }
                 val androidCat = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     try {
@@ -470,7 +484,8 @@ object AppCatalog {
             val alias = app.activityName ?: return null
             return Intent.makeMainActivity(ComponentName(pkg, alias)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        val explicit = curated[pkg]?.explicitActivity
+        // Use the checked launcher activity even if the package also has a separate INFO entry.
+        val explicit = if (pkg in pelotonRidePackages) app.activityName else curated[pkg]?.explicitActivity
         if (explicit != null) {
             return Intent(Intent.ACTION_MAIN).setComponent(ComponentName(pkg, explicit))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

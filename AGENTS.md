@@ -144,7 +144,7 @@ Remember which apps they named in Q2 and Q3: Step 4 walks them through getting t
 
 ### Q4: "Should Bike Studio stay on screen after your bike sleeps and wakes up?"
 - **Yes *(Recommended)*:** Once Bike Studio is set as Home, run `protect` to turn off Peloton's sign-in and class app, its separate system screen if the bike has one, and Netflix's floating mini-window (Android 8+, if Netflix is installed). Emphasize that this is **100% reversible** right on the bike anytime via **Restore Peloton Home**, and does not cancel or change Peloton billing.
-- **No / Later:** Leave Peloton's sign-in screen enabled. Reassure them that all rides and apps still work normally, and Bike Studio's top status pill may show a yellow **Review setup** note as an intentional reminder (unless a more urgent warning, like low storage, shows instead).
+- **No / Later:** Leave Peloton's sign-in screen enabled. If the bike lets other apps open its class app, riders can use **All Apps → Peloton**. Reassure them that all rides and apps still work normally, and Bike Studio's top status pill may show a yellow **Review setup** note as an intentional reminder (unless a more urgent warning, like low storage, shows instead).
 
 ### Q5: Show the Full Plan & Get Approval #1
 Before running any install command, print a short, scannable summary:
